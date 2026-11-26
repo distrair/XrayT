@@ -20,9 +20,9 @@ object XrayPinger {
         return configs.chunked(MAX_BATCH_SIZE).flatMap { batch ->
             val parsed = batch.map { raw ->
                 runCatching {
+                    check(hasConnectionData(raw)) { "No connection data in profile" }
                     val config = JSONObject(raw)
                     val outbounds = config.getJSONArray("outbounds")
-                    check(outbounds.length() > 0) { "No outbounds in profile" }
                     JSONObject().put("outbounds", outbounds).toString()
                 }
             }
