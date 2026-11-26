@@ -57,4 +57,27 @@ class DataTest {
         assertEquals("Config", configName("""{"remarks":""}"""))
         assertEquals("Config", configName("not valid json"))
     }
+
+    @Test
+    fun hasConnectionDataDetectsValidAndInvalidProfiles() {
+        assertTrue(hasConnectionData("""{"outbounds":[{"protocol":"vless"}]}"""))
+        assertTrue(hasConnectionData("""{"outbounds":[{"protocol":"vmess"}]}"""))
+        assertTrue(hasConnectionData("""{"outbound":{"protocol":"shadowsocks"}}"""))
+        assertFalse(hasConnectionData("""{"remarks":"Only Remarks"}"""))
+        assertFalse(hasConnectionData("""{"remarks":"Empty Outbounds","outbounds":[]}"""))
+        assertFalse(hasConnectionData("""{"outbounds":[{"protocol":"freedom"}]}"""))
+        assertFalse(hasConnectionData("""{"outbounds":[{"protocol":"blackhole"}]}"""))
+        assertFalse(hasConnectionData("""{"outbounds":[{}]}"""))
+        assertFalse(hasConnectionData("not json"))
+        assertFalse(hasConnectionData(""))
+    }
+
+    @Test
+    fun profileTitleExtractsRemarksOrRawString() {
+        assertEquals("Server Alpha", profileTitle("""{"remarks":"Server Alpha"}"""))
+        assertEquals("Tag Alpha", profileTitle("""{"tag":"Tag Alpha"}"""))
+        assertEquals("--- Separator ---", profileTitle("--- Separator ---"))
+        assertEquals("Config", profileTitle("""{"remarks":""}"""))
+        assertEquals("Config", profileTitle("{invalid}"))
+    }
 }

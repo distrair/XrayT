@@ -49,6 +49,33 @@ data class Subscription(
 fun configName(raw: String): String =
     try { JSONObject(raw).optString("remarks").ifBlank { "Config" } } catch (e: Exception) { "Config" }
 
+fun hasConnectionData(raw: String): Boolean = runCatching {
+    val json = JSONObject(raw)
+    val outbounds = json.optJSONArray("outbounds")
+    val first = if (outbounds != null && outbounds.length() > 0) {
+        outbounds.optJSONObject(0)
+    } else {
+        json.optJSONObject("outbound")
+    } ?: return@runCatching false
+    val proto = first.optString("protocol").trim().lowercase()
+    proto.isNotEmpty() && proto != "freedom" && proto != "blackhole"
+}.getOrDefault(false)
+
+fun profileTitle(raw: String): String =
+    try {
+        val obj = JSONObject(raw)
+        obj.optString("remarks")
+            .ifBlank { obj.optString("tag") }
+            .ifBlank { "Config" }
+    } catch (_: Exception) {
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty() && !trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            trimmed
+        } else {
+            "Config"
+        }
+    }
+
 class Store(ctx: Context) {
     companion object {
         const val SCHEMA_VERSION = 1
