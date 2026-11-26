@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         XrayVpnService.lastError.value = null
         val sub = store.loadSubs().firstOrNull { it.id == store.activeSub }
         val raw = sub?.configs?.getOrNull(store.activeIdx)
-        if (sub == null || raw == null) {
+        if (sub == null || raw == null || !hasConnectionData(raw)) {
             val msg = "Pick a config in Subscriptions"
             XrayVpnService.lastError.value = msg
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
