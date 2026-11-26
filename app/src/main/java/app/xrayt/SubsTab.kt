@@ -35,6 +35,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun segmentedShapesFor(configs: List<String>, index: Int): ListItemShapes {
+    var start = index
+    while (start > 0 && hasConnectionData(configs[start - 1])) start--
+    var end = index
+    while (end < configs.size - 1 && hasConnectionData(configs[end + 1])) end++
+    return ListItemDefaults.segmentedShapes(index = index - start, count = end - start + 1)
+}
+
+@Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -> Unit) {
     var edit by remember { mutableStateOf<Subscription?>(null) }
@@ -159,7 +169,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                 }
                             }
                             TextButton(
-                                enabled = busy == null && pingingSub == null && s.configs.isNotEmpty(),
+                                enabled = busy == null && pingingSub == null && s.configs.any(::hasConnectionData),
                                 onClick = {
                                     if (vpnRunning) {
                                         Toast.makeText(ctx, "Disconnect to ping profiles", Toast.LENGTH_SHORT).show()
@@ -192,40 +202,77 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                             s.configs.forEachIndexed { i, c ->
-                                val selected = activeSub == s.id && activeIdx == i
-                                SegmentedListItem(
-                                    selected = selected,
-                                    onClick = {
-                                        activeSub = s.id
-                                        activeIdx = i
-                                        store.activeSub = s.id
-                                        store.activeIdx = i
-                                    },
-                                    shapes = ListItemDefaults.segmentedShapes(index = i, count = s.configs.size),
-                                    leadingContent = { RadioButton(selected = selected, onClick = null) },
-                                    content = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (hasConnectionData(c)) {
+                                    val selected = activeSub == s.id && activeIdx == i
+                                    SegmentedListItem(
+                                        selected = selected,
+                                        onClick = {
+                                            activeSub = s.id
+                                            activeIdx = i
+                                            store.activeSub = s.id
+                                            store.activeIdx = i
+                                        },
+                                        shapes = segmentedShapesFor(s.configs, i),
+                                        leadingContent = { RadioButton(selected = selected, onClick = null) },
+                                        content = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    configName(c),
+                                                    Modifier.weight(1f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                pingResults[s.id]?.getOrNull(i)?.let { ping ->
+                                                    val label = ping.delayMs?.let { "$it ms" }
+                                                        ?: ping.error
+                                                        ?: if (ping.timedOut) "Timeout" else "Failed"
+                                                    Text(
+                                                        label,
+                                                        Modifier.padding(start = 12.dp),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
+                                                            else MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    val rawTitle = profileTitle(c)
+                                    val title = rawTitle.trim('-', '=', '_', '*', '#', '~', ' ')
+                                    if (title.isBlank()) {
+                                        HorizontalDivider(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                    } else {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.weight(1f),
+                                                color = MaterialTheme.colorScheme.outlineVariant
+                                            )
                                             Text(
-                                                configName(c),
-                                                Modifier.weight(1f),
+                                                text = title,
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            pingResults[s.id]?.getOrNull(i)?.let { ping ->
-                                                val label = ping.delayMs?.let { "$it ms" }
-                                                    ?: ping.error
-                                                    ?: if (ping.timedOut) "Timeout" else "Failed"
-                                                Text(
-                                                    label,
-                                                    Modifier.padding(start = 12.dp),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
-                                                        else MaterialTheme.colorScheme.error
-                                                )
-                                            }
+                                            HorizontalDivider(
+                                                modifier = Modifier.weight(1f),
+                                                color = MaterialTheme.colorScheme.outlineVariant
+                                            )
                                         }
                                     }
-                                )
+                                }
                             }
                         }
                     }
