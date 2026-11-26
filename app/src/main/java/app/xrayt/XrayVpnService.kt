@@ -105,6 +105,7 @@ class XrayVpnService : VpnService() {
         val store = Store(this)
         val sub = store.loadSubs().firstOrNull { it.id == store.activeSub } ?: error("No subscription selected")
         val raw = sub.configs.getOrNull(store.activeIdx) ?: error("No config selected")
+        check(hasConnectionData(raw)) { "Selected profile has no connection data" }
         return VpnConfig(raw, store.mode, store.apps)
     }
 
