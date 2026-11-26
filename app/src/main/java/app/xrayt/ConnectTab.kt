@@ -67,7 +67,7 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
     var geoTs by remember { mutableLongStateOf(store.geoUpdated) }
     var geoBusy by remember { mutableStateOf(false) }
     val sub = subs.firstOrNull { it.id == store.activeSub }
-    val config = sub?.configs?.getOrNull(store.activeIdx)
+    val config = sub?.configs?.getOrNull(store.activeIdx)?.takeIf(::hasConnectionData)
     val profileName = config?.let(::configName) ?: "No profile selected"
 
     val colorEffectsSpec = if (reducedMotion) snap<Color>() else MaterialTheme.motionScheme.fastEffectsSpec()
