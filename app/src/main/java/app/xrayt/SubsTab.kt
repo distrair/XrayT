@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,6 +84,8 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                         updatedAt = System.currentTimeMillis()
                     ))
                     Toast.makeText(ctx, "Imported ${configs.size} profile(s)", Toast.LENGTH_SHORT).show()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Toast.makeText(ctx, e.message ?: "Could not import JSON file", Toast.LENGTH_LONG).show()
                 }
@@ -153,12 +156,19 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                         busy = s.id
                                         try {
                                             val c = withContext(Dispatchers.IO) { Fetcher.fetch(s) }
-                                            save(subs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = System.currentTimeMillis()) else it })
-                                            pingResults = pingResults - s.id
+                                            if (c == s.configs) {
+                                                Toast.makeText(ctx, "Up to date", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                save(subs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = System.currentTimeMillis()) else it })
+                                                pingResults = pingResults - s.id
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
                                         } catch (e: Exception) {
                                             Toast.makeText(ctx, e.message ?: "Update failed", Toast.LENGTH_LONG).show()
+                                        } finally {
+                                            busy = null
                                         }
-                                        busy = null
                                     }
                                 }
                             ) {
@@ -180,6 +190,8 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                         try {
                                             val results = withContext(Dispatchers.IO) { XrayPinger.ping(s.configs) }
                                             pingResults = pingResults + (s.id to results)
+                                        } catch (e: CancellationException) {
+                                            throw e
                                         } catch (e: Exception) {
                                             Toast.makeText(ctx, e.message ?: "Ping failed", Toast.LENGTH_LONG).show()
                                         } finally {
@@ -385,6 +397,8 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                 ))
                                 importUriDialog = false
                                 Toast.makeText(ctx, "URI imported", Toast.LENGTH_SHORT).show()
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 Toast.makeText(ctx, e.message ?: "Could not import URI", Toast.LENGTH_LONG).show()
                             }
