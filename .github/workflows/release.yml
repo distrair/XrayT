@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -118,6 +120,11 @@ jobs:
           name: XrayT-${{ steps.version.outputs.tag }}
           path: XrayT-${{ steps.version.outputs.tag }}.apk
           retention-days: 14
+
+      - name: Attest APK Build Provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: XrayT-${{ steps.version.outputs.tag }}.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
