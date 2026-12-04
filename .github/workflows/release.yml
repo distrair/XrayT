@@ -52,26 +52,37 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
-      - name: Download latest libXray.aar
+      - name: Download pinned libXray.aar
         id: libxray
         run: |
+          set -euo pipefail
           mkdir -p app/libs
-          XRAY_TAG=$(curl -sIL https://github.com/XTLS/libXray/releases/latest | grep -i '^location:' | head -n1 | sed 's/.*\///' | tr -d '\r\n')
-          if [ -z "$XRAY_TAG" ]; then
-            XRAY_TAG=$(curl -sSL -H "User-Agent: GitHubActions" https://api.github.com/repos/XTLS/libXray/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          pin_file="libxray.version"
+          if [ ! -f "$pin_file" ]; then
+            echo "::error::Missing ${pin_file}. Release builds require a pinned libXray version."
+            exit 1
           fi
-          XRAY_TAG="${XRAY_TAG:-latest}"
-          echo "xray_tag=${XRAY_TAG}" >> $GITHUB_OUTPUT
-          echo "Bundling libXray: ${XRAY_TAG}"
-
-          if [ "$XRAY_TAG" != "latest" ]; then
-            DOWNLOAD_URL="https://github.com/XTLS/libXray/releases/download/${XRAY_TAG}/libxray-android.zip"
-          else
-            DOWNLOAD_URL="https://github.com/XTLS/libXray/releases/latest/download/libxray-android.zip"
+          version="$(awk -F= '$1=="version"{print $2; exit}' "$pin_file" | tr -d '[:space:]')"
+          asset="$(awk -F= '$1=="asset"{print $2; exit}' "$pin_file" | tr -d '[:space:]')"
+          sha256="$(awk -F= '$1=="sha256"{print $2; exit}' "$pin_file" | tr -d '[:space:]')"
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::${pin_file} version must be an exact tag like v1.2.3. latest is not allowed."
+            exit 1
           fi
-          curl -sSL -o libxray.zip "$DOWNLOAD_URL"
+          if [[ ! "$asset" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::${pin_file} asset must be a file name, not a path."
+            exit 1
+          fi
+          if [[ ! "$sha256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::${pin_file} sha256 must be 64 lowercase hex characters."
+            exit 1
+          fi
+          echo "xray_tag=${version}" >> "$GITHUB_OUTPUT"
+          echo "Bundling libXray: ${version}"
+          curl -fsSL -o libxray.zip "https://github.com/XTLS/libXray/releases/download/${version}/${asset}"
+          echo "${sha256}  libxray.zip" | sha256sum -c -
           unzip -j libxray.zip "*/libXray.aar" -d app/libs/
-          test -f app/libs/libXray.aar || { echo "libXray.aar was not extracted"; exit 1; }
+          test -f app/libs/libXray.aar || { echo "::error::libXray.aar was not extracted"; exit 1; }
           rm -f libxray.zip
           ls -lh app/libs/
 

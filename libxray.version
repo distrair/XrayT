@@ -1,0 +1,6 @@
+# Release pin for XTLS/libXray. One key=value per line, no spaces.
+# The release workflow downloads this exact asset and rejects a hash mismatch.
+# Do not set version to latest. Update steps are in the README.
+version=v26.11.9
+asset=libxray-android.zip
+sha256=1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48

@@ -31,6 +31,22 @@ rtk git push origin v3.1.2
 ```
 web: create a draft release -> create a tag with new version -> target to main -> publish release | workflow will start automatically
 
+## pinning libXray
+
+release builds download one libXray zip. the tag, asset name, and SHA-256 live in `libxray.version`. the workflow checks that hash and stops if it does not match. it does not look up the latest release, so two builds of the same XrayT tag get the same libXray bytes.
+
+`scripts/lookup-libxray-latest.sh` only prints the current upstream tag. the release workflow does not run it.
+
+to point a release at a newer libXray:
+
+1. `./scripts/lookup-libxray-latest.sh`
+2. download `https://github.com/XTLS/libXray/releases/download/<tag>/libxray-android.zip`
+3. `sha256sum libxray-android.zip`
+4. set `version`, `asset`, and `sha256` in `libxray.version`
+5. commit `libxray.version` before you tag the XrayT release
+
+local builds still use whatever `libXray.aar` you put in `app/libs/`.
+
 ## signing for releases
 
 create a **local** file`signing.properties`
