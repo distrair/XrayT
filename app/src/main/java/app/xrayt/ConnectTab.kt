@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,17 +113,6 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
         label = "connectionButtonScale"
     )
 
-    val targetOffsetY = when (connectionState) {
-        ConnectionState.Connected -> (-4).dp
-        ConnectionState.Connecting, ConnectionState.Disconnecting -> 2.dp
-        ConnectionState.Disconnected -> 0.dp
-    }
-    val buttonOffsetY by animateDpAsState(
-        targetValue = targetOffsetY,
-        animationSpec = dpSpatialSpec,
-        label = "connectionButtonOffsetY"
-    )
-
     val targetElevation = when (connectionState) {
         ConnectionState.Connected -> 6.dp
         ConnectionState.Connecting -> 1.dp
@@ -165,13 +155,12 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
 
             Box(
                 Modifier.then(
-                    if (compactHeight) Modifier.fillMaxWidth().height(252.dp)
-                    else Modifier.weight(1f).fillMaxWidth()
+                    if (compactHeight) Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    else Modifier.weight(1f).fillMaxWidth().padding(bottom = 32.dp)
                 ),
-                contentAlignment = Alignment.Center
+                contentAlignment = if (compactHeight) Alignment.Center else Alignment.BottomCenter
             ) {
                 Column(
-                    modifier = Modifier.offset(y = if (compactHeight) 0.dp else 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 20.dp)
                 ) {
@@ -188,9 +177,9 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
                             }
                         },
                         modifier = Modifier
-                            .size(if (compactHeight) 192.dp else 200.dp)
-                            .offset(y = buttonOffsetY)
+                            .size(if (compactHeight) 240.dp else 256.dp)
                             .graphicsLayer {
+                                transformOrigin = TransformOrigin.Center
                                 scaleX = buttonScale
                                 scaleY = buttonScale
                             },
