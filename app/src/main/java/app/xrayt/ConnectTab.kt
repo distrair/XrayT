@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -190,34 +191,58 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
                             contentColor = buttonContent
                         )
                     ) {
-                        AnimatedContent(
-                            targetState = connectionState,
-                            transitionSpec = {
-                                if (reducedMotion) {
-                                    EnterTransition.None togetherWith ExitTransition.None
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AnimatedContent(
+                                targetState = connectionState == ConnectionState.Connecting ||
+                                    connectionState == ConnectionState.Disconnecting,
+                                contentAlignment = Alignment.Center,
+                                transitionSpec = {
+                                    val transition = if (reducedMotion) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        fadeIn(animationSpec = floatEffectsSpec) togetherWith
+                                            fadeOut(animationSpec = floatEffectsSpec)
+                                    }
+                                    transition using null
+                                },
+                                label = "buttonIconTransition"
+                            ) { busy ->
+                                if (busy) {
+                                    LoadingIndicator(
+                                        modifier = Modifier.size(40.dp),
+                                        color = buttonContent
+                                    )
                                 } else {
-                                    (slideInVertically(animationSpec = intOffsetSpatialSpec) { it / 3 } + fadeIn(animationSpec = floatEffectsSpec))
-                                        .togetherWith(slideOutVertically(animationSpec = intOffsetSpatialSpec) { -it / 3 } + fadeOut(animationSpec = floatEffectsSpec))
+                                    Icon(
+                                        Icons.Filled.PowerSettingsNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(40.dp)
+                                    )
                                 }
-                            },
-                            label = "buttonContentTransition"
-                        ) { state ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                when (state) {
-                                    ConnectionState.Connecting, ConnectionState.Disconnecting -> {
-                                        LoadingIndicator(
-                                            modifier = Modifier.size(40.dp),
-                                            color = buttonContent
-                                        )
+                            }
+                            AnimatedContent(
+                                targetState = connectionState,
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                                transitionSpec = {
+                                    val transition = if (reducedMotion) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        (slideInVertically(animationSpec = intOffsetSpatialSpec) { it / 3 } +
+                                            fadeIn(animationSpec = floatEffectsSpec))
+                                            .togetherWith(
+                                                slideOutVertically(animationSpec = intOffsetSpatialSpec) { -it / 3 } +
+                                                    fadeOut(animationSpec = floatEffectsSpec)
+                                            )
                                     }
-                                    ConnectionState.Connected, ConnectionState.Disconnected -> {
-                                        Icon(
-                                            Icons.Filled.PowerSettingsNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(40.dp)
-                                        )
-                                    }
-                                }
+                                    transition using SizeTransform(clip = false)
+                                },
+                                label = "buttonLabelTransition"
+                            ) { state ->
                                 Text(
                                     when (state) {
                                         ConnectionState.Connected -> "Disconnect"
@@ -225,7 +250,11 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
                                         ConnectionState.Disconnecting -> "Disconnecting…"
                                         ConnectionState.Disconnected -> "Connect"
                                     },
-                                    style = MaterialTheme.typography.titleMedium
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
