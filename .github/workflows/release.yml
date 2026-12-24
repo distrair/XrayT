@@ -150,15 +150,3 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Release ${{ steps.version.outputs.tag }}
-          body_path: release-notes.md
-          files: |
-            XrayT-${{ steps.version.outputs.tag }}.apk
-          generate_release_notes: false
-          draft: false
-          prerelease: false
