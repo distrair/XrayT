@@ -23,6 +23,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Compute App Version
         id: version
@@ -142,12 +145,20 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Release ${{ steps.version.outputs.tag }}
-          body: |
-            ### Automated Release `${{ steps.version.outputs.tag }}`
-            - **Bundled libXray core**: `${{ steps.libxray.outputs.xray_tag }}`
-            - **Build number (versionCode)**: `${{ github.run_number }}`
           files: |
             XrayT-${{ steps.version.outputs.tag }}.apk
           generate_release_notes: true
+          draft: false
+          prerelease: false
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Release ${{ steps.version.outputs.tag }}
+          body_path: release-notes.md
+          files: |
+            XrayT-${{ steps.version.outputs.tag }}.apk
+          generate_release_notes: false
           draft: false
           prerelease: false
