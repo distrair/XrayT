@@ -35,6 +35,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -139,41 +141,68 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                 val tabTitle: (Subscription) -> String = { s ->
                     s.name.ifBlank { s.url.ifBlank { "Imported profiles" } }
                 }
-                if (subs.size <= 3) {
-                    PrimaryTabRow(selectedTabIndex = selectedTab) {
-                        subs.forEachIndexed { index, s ->
-                            Tab(
-                                selected = selectedTab == index,
-                                onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                                text = {
-                                    Text(
-                                        tabTitle(s),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                val tabIndicator: @Composable TabIndicatorScope.() -> Unit = {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorLayout { measurable, constraints, tabPositions ->
+                            if (tabPositions.isEmpty()) {
+                                return@tabIndicatorLayout layout(0, 0) {}
+                            }
+                            val current = pagerState.currentPage.coerceIn(0, tabPositions.lastIndex)
+                            val offset = pagerState.currentPageOffsetFraction
+                            val target = when {
+                                offset > 0f -> (current + 1).coerceAtMost(tabPositions.lastIndex)
+                                offset < 0f -> (current - 1).coerceAtLeast(0)
+                                else -> current
+                            }
+                            val fraction = abs(offset).coerceIn(0f, 1f)
+                            val currentPos = tabPositions[current]
+                            val targetPos = tabPositions[target]
+                            val left = lerp(currentPos.left, targetPos.left, fraction)
+                            val tabWidth = lerp(currentPos.width, targetPos.width, fraction)
+                            val indicatorWidth = lerp(currentPos.contentWidth, targetPos.contentWidth, fraction)
+                                .coerceAtLeast(24.dp)
+                            val indicatorOffset = left + (tabWidth - indicatorWidth) / 2
+                            val widthPx = indicatorWidth.roundToPx()
+                            val placeable = measurable.measure(
+                                constraints.copy(minWidth = widthPx, maxWidth = widthPx)
                             )
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.placeRelative(
+                                    x = indicatorOffset.roundToPx(),
+                                    y = constraints.maxHeight - placeable.height
+                                )
+                            }
                         }
+                    )
+                }
+                val tabsContent: @Composable () -> Unit = {
+                    subs.forEachIndexed { index, s ->
+                        Tab(
+                            selected = selectedTab == index,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            text = {
+                                Text(
+                                    tabTitle(s),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
                     }
+                }
+                if (subs.size <= 3) {
+                    PrimaryTabRow(
+                        selectedTabIndex = selectedTab,
+                        indicator = tabIndicator,
+                        tabs = tabsContent
+                    )
                 } else {
                     PrimaryScrollableTabRow(
                         selectedTabIndex = selectedTab,
-                        edgePadding = 16.dp
-                    ) {
-                        subs.forEachIndexed { index, s ->
-                            Tab(
-                                selected = selectedTab == index,
-                                onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                                text = {
-                                    Text(
-                                        tabTitle(s),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
-                        }
-                    }
+                        edgePadding = 16.dp,
+                        indicator = tabIndicator,
+                        tabs = tabsContent
+                    )
                 }
 
                 HorizontalPager(
