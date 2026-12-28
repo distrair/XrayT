@@ -46,6 +46,32 @@ data class Subscription(
     }
 }
 
+const val LOCAL_PROFILES_SUB_ID = "local-profiles"
+const val LOCAL_PROFILES_SUB_NAME = "Local Profiles"
+
+fun addLocalProfiles(
+    subs: List<Subscription>,
+    newConfigs: List<String>,
+    now: Long = System.currentTimeMillis()
+): List<Subscription> {
+    if (newConfigs.isEmpty()) return subs
+    val idx = subs.indexOfFirst {
+        it.id == LOCAL_PROFILES_SUB_ID || (it.url.isBlank() && it.name == LOCAL_PROFILES_SUB_NAME)
+    }
+    return if (idx >= 0) {
+        subs.mapIndexed { i, sub ->
+            if (i == idx) sub.copy(configs = sub.configs + newConfigs, updatedAt = now) else sub
+        }
+    } else {
+        subs + Subscription(
+            id = LOCAL_PROFILES_SUB_ID,
+            name = LOCAL_PROFILES_SUB_NAME,
+            configs = newConfigs,
+            updatedAt = now
+        )
+    }
+}
+
 fun configName(raw: String): String =
     try { JSONObject(raw).optString("remarks").ifBlank { "Config" } } catch (e: Exception) { "Config" }
 

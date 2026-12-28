@@ -1,6 +1,5 @@
 package app.xrayt
 
-import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,24 +75,13 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
         if (uri != null) {
             scope.launch {
                 try {
-                    val (fileName, body) = withContext(Dispatchers.IO) {
-                        val name = ctx.contentResolver.query(
-                            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
-                        )?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                        } ?: uri.lastPathSegment.orEmpty()
-                        val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
+                    val body = withContext(Dispatchers.IO) {
+                        ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
                             ?.use { it.readText() } ?: error("Could not read the selected file")
-                        name to text
                     }
                     val configs = withContext(Dispatchers.IO) { Fetcher.parse(body) }
                     check(configs.isNotEmpty()) { "No supported profiles found" }
-                    val name = fileName.substringBeforeLast('.', fileName).ifBlank { "Imported JSON" }
-                    save(subs + Subscription(
-                        name = name,
-                        configs = configs,
-                        updatedAt = System.currentTimeMillis()
-                    ))
+                    save(addLocalProfiles(subs, configs))
                     Toast.makeText(ctx, "Imported ${configs.size} profile(s)", Toast.LENGTH_SHORT).show()
                 } catch (e: CancellationException) {
                     throw e
@@ -504,12 +492,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                     Fetcher.parse(value).singleOrNull()
                                         ?: error("URI must contain exactly one supported profile")
                                 }
-                                val name = configName(config).takeUnless { it == "Config" } ?: "Imported URI"
-                                save(subs + Subscription(
-                                    name = name,
-                                    configs = listOf(config),
-                                    updatedAt = System.currentTimeMillis()
-                                ))
+                                save(addLocalProfiles(subs, listOf(config)))
                                 importUriDialog = false
                                 Toast.makeText(ctx, "URI imported", Toast.LENGTH_SHORT).show()
                             } catch (e: CancellationException) {

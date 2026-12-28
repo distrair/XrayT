@@ -93,4 +93,22 @@ class DataTest {
         assertNull(profileProtocolLabel("""{"outbounds":[{"protocol":"freedom"}]}"""))
         assertNull(profileProtocolLabel("not json"))
     }
+
+    @Test
+    fun addLocalProfilesCreatesAndAppendsToSingularSubscription() {
+        val remote = Subscription(id = "remote-1", name = "Sub 1", url = "https://example.com/sub")
+        val first = addLocalProfiles(listOf(remote), listOf("""{"remarks":"URI 1"}"""), now = 100L)
+
+        assertEquals(2, first.size)
+        assertEquals(LOCAL_PROFILES_SUB_ID, first[1].id)
+        assertEquals(LOCAL_PROFILES_SUB_NAME, first[1].name)
+        assertEquals("", first[1].url)
+        assertEquals(listOf("""{"remarks":"URI 1"}"""), first[1].configs)
+        assertEquals(100L, first[1].updatedAt)
+
+        val second = addLocalProfiles(first, listOf("""{"remarks":"JSON 1"}""", """{"remarks":"JSON 2"}"""), now = 200L)
+        assertEquals(2, second.size)
+        assertEquals(3, second[1].configs.size)
+        assertEquals(200L, second[1].updatedAt)
+    }
 }
