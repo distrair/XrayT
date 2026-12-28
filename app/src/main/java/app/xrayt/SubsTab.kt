@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
@@ -139,6 +140,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                 }
                 val tabIndicator: @Composable TabIndicatorScope.() -> Unit = {
                     TabRowDefaults.PrimaryIndicator(
+                        width = Dp.Unspecified,
                         modifier = Modifier.tabIndicatorLayout { measurable, constraints, tabPositions ->
                             if (tabPositions.isEmpty()) {
                                 return@tabIndicatorLayout layout(0, 0) {}
@@ -291,7 +293,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                     var menuExpanded by remember { mutableStateOf(false) }
                     val profileCount = s.configs.count(::hasConnectionData)
                     val countLabel = if (profileCount == 1) "1 profile" else "$profileCount profiles"
-                    val updatedLabel = formatUpdatedAgo(s.updatedAt)
+                    val updatedLabel = if (s.url.isNotBlank()) formatUpdatedAgo(s.updatedAt) else ""
                     val summaryText = if (updatedLabel.isNotEmpty()) "$countLabel · $updatedLabel" else countLabel
 
                     Column(Modifier.fillMaxSize()) {
