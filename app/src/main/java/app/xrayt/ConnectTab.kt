@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -58,6 +59,12 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
     var transientState by remember { mutableStateOf<ConnectionState?>(null) }
     LaunchedEffect(running, err) {
         transientState = null
+    }
+    LaunchedEffect(transientState) {
+        if (transientState != null) {
+            delay(5_000)
+            transientState = null
+        }
     }
 
     val connectionState = when {

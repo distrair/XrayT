@@ -35,6 +35,7 @@ class XrayVpnService : VpnService() {
         val lastError = MutableStateFlow<String?>(null)
         private var envReady = false
         private val starting = AtomicBoolean(false)
+        private val stopping = AtomicBoolean(false)
         private val stopRequested = AtomicBoolean(false)
     }
 
@@ -72,7 +73,7 @@ class XrayVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopVpn(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { stopVpnAsync(); return START_NOT_STICKY }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("vpn", "VPN", NotificationManager.IMPORTANCE_LOW))
         val n = Notification.Builder(this, "vpn").setContentTitle("Xray is running")
@@ -226,6 +227,7 @@ class XrayVpnService : VpnService() {
             stopRequested.set(true)
             pfd.also { pfd = null }
         }
+        try { descriptor?.close() } catch (_: Throwable) {}
         try {
             val req = JSONObject().apply {
                 put("apiVersion", LibXray.LibXrayAPIVersion)
@@ -233,13 +235,40 @@ class XrayVpnService : VpnService() {
             }
             synchronized(xrayLock) { LibXray.invoke(req.toString()) }
         } catch (_: Throwable) {}
-        try { descriptor?.close() } catch (_: Throwable) {}
         broadcastState(false, error)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    override fun onRevoke() = stopVpn()
+    private fun stopVpnAsync(error: String? = null) {
+        val descriptor = synchronized(lifecycleLock) {
+            stopRequested.set(true)
+            pfd.also { pfd = null }
+        }
+        if (!stopping.compareAndSet(false, true)) {
+            try { descriptor?.close() } catch (_: Throwable) {}
+            return
+        }
+        Thread {
+            try {
+                try { descriptor?.close() } catch (_: Throwable) {}
+                try {
+                    val req = JSONObject().apply {
+                        put("apiVersion", LibXray.LibXrayAPIVersion)
+                        put("method", "stopXray")
+                    }
+                    synchronized(xrayLock) { LibXray.invoke(req.toString()) }
+                } catch (_: Throwable) {}
+                broadcastState(false, error)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            } finally {
+                stopping.set(false)
+            }
+        }.start()
+    }
+
+    override fun onRevoke() = stopVpnAsync()
     override fun onDestroy() {
         try { unregisterReceiver(queryReceiver) } catch (_: Exception) {}
         stopVpn(lastError.value)
