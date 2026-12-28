@@ -80,4 +80,17 @@ class DataTest {
         assertEquals("Config", profileTitle("""{"remarks":""}"""))
         assertEquals("Config", profileTitle("{invalid}"))
     }
+
+    @Test
+    fun profileProtocolLabelFormatsSingleAndBalancerProfiles() {
+        assertEquals("VLESS", profileProtocolLabel("""{"outbounds":[{"protocol":"vless"}]}"""))
+        assertEquals("VMess", profileProtocolLabel("""{"outbounds":[{"protocol":"vmess"},{"protocol":"freedom"}]}"""))
+        assertEquals("Trojan", profileProtocolLabel("""{"outbound":{"protocol":"trojan"}}"""))
+        assertEquals(
+            "Balancer · 3 servers",
+            profileProtocolLabel("""{"outbounds":[{"protocol":"vless"},{"protocol":"vmess"},{"protocol":"trojan"},{"protocol":"freedom"}]}""")
+        )
+        assertNull(profileProtocolLabel("""{"outbounds":[{"protocol":"freedom"}]}"""))
+        assertNull(profileProtocolLabel("not json"))
+    }
 }

@@ -7,15 +7,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material3.*
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
@@ -35,14 +40,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun segmentedShapesFor(configs: List<String>, index: Int): ListItemShapes {
-    var start = index
-    while (start > 0 && hasConnectionData(configs[start - 1])) start--
-    var end = index
-    while (end < configs.size - 1 && hasConnectionData(configs[end + 1])) end++
-    return ListItemDefaults.segmentedShapes(index = index - start, count = end - start + 1)
+private fun formatUpdatedAgo(updatedAt: Long, now: Long = System.currentTimeMillis()): String {
+    if (updatedAt <= 0L) return ""
+    val diffMs = (now - updatedAt).coerceAtLeast(0L)
+    val minutes = diffMs / 60_000L
+    val hours = diffMs / 3_600_000L
+    val days = diffMs / 86_400_000L
+    return when {
+        minutes < 1 -> "Updated just now"
+        minutes < 60 -> "Updated ${minutes}m ago"
+        hours < 24 -> "Updated ${hours}h ago"
+        else -> "Updated ${days}d ago"
+    }
 }
 
 @Composable
@@ -102,27 +111,176 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
             ) {
                 Text("Your profiles", style = MaterialTheme.typography.headlineSmall)
             }
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-            items(subs, key = { it.id }) { s ->
-                var menuExpanded by remember { mutableStateOf(false) }
-                Card(
-                    Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            if (subs.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "No subscriptions or profiles yet. Tap + to add one.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                val initialPage = remember {
+                    subs.indexOfFirst { it.id == activeSub }.coerceAtLeast(0)
+                }
+                val pagerState = rememberPagerState(
+                    initialPage = initialPage,
+                    pageCount = { subs.size }
+                )
+                LaunchedEffect(subs.size) {
+                    if (subs.isNotEmpty() && pagerState.currentPage >= subs.size) {
+                        pagerState.scrollToPage(subs.lastIndex)
+                    }
+                }
+                val selectedTab = pagerState.currentPage.coerceIn(0, subs.lastIndex)
+                val tabTitle: (Subscription) -> String = { s ->
+                    s.name.ifBlank { s.url.ifBlank { "Imported profiles" } }
+                }
+                if (subs.size <= 3) {
+                    PrimaryTabRow(selectedTabIndex = selectedTab) {
+                        subs.forEachIndexed { index, s ->
+                            Tab(
+                                selected = selectedTab == index,
+                                onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                                text = {
+                                    Text(
+                                        tabTitle(s),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    PrimaryScrollableTabRow(
+                        selectedTabIndex = selectedTab,
+                        edgePadding = 16.dp
+                    ) {
+                        subs.forEachIndexed { index, s ->
+                            Tab(
+                                selected = selectedTab == index,
+                                onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                                text = {
+                                    Text(
+                                        tabTitle(s),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    key = { subs[it].id }
+                ) { page ->
+                    val s = subs.getOrNull(page) ?: return@HorizontalPager
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    val profileCount = s.configs.count(::hasConnectionData)
+                    val countLabel = if (profileCount == 1) "1 profile" else "$profileCount profiles"
+                    val updatedLabel = formatUpdatedAgo(s.updatedAt)
+                    val summaryText = if (updatedLabel.isNotEmpty()) "$countLabel · $updatedLabel" else countLabel
+
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                s.name.ifBlank { s.url.ifBlank { "Imported profiles" } },
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium,
+                                text = summaryText,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            OutlinedButton(
+                                onClick = {
+                                    if (vpnRunning) {
+                                        Toast.makeText(ctx, "Disconnect to ping profiles", Toast.LENGTH_SHORT).show()
+                                        return@OutlinedButton
+                                    }
+                                    scope.launch {
+                                        pingingSub = s.id
+                                        try {
+                                            val results = withContext(Dispatchers.IO) { XrayPinger.ping(s.configs) }
+                                            pingResults = pingResults + (s.id to results)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Toast.makeText(ctx, e.message ?: "Ping failed", Toast.LENGTH_LONG).show()
+                                        } finally {
+                                            pingingSub = null
+                                        }
+                                    }
+                                },
+                                enabled = busy == null && pingingSub == null && s.configs.any(::hasConnectionData),
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                if (pingingSub == s.id) {
+                                    LoadingIndicator(modifier = Modifier.size(16.dp))
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.MonitorHeart,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Ping all", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                            if (s.url.isNotBlank()) {
+                                Spacer(Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            busy = s.id
+                                            try {
+                                                val c = withContext(Dispatchers.IO) { Fetcher.fetch(s) }
+                                                if (c == s.configs) {
+                                                    Toast.makeText(ctx, "Up to date", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    save(subs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = System.currentTimeMillis()) else it })
+                                                    pingResults = pingResults - s.id
+                                                }
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                Toast.makeText(ctx, e.message ?: "Update failed", Toast.LENGTH_LONG).show()
+                                            } finally {
+                                                busy = null
+                                            }
+                                        }
+                                    },
+                                    enabled = busy == null && pingingSub == null,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    if (busy == s.id) {
+                                        LoadingIndicator(modifier = Modifier.size(16.dp))
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Update", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
                                     Icon(Icons.Filled.MoreVert, contentDescription = "Subscription actions")
@@ -144,78 +302,32 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                 }
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (s.url.isNotBlank()) TextButton(
-                                enabled = busy == null && pingingSub == null,
-                                onClick = {
-                                    scope.launch {
-                                        busy = s.id
-                                        try {
-                                            val c = withContext(Dispatchers.IO) { Fetcher.fetch(s) }
-                                            if (c == s.configs) {
-                                                Toast.makeText(ctx, "Up to date", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                save(subs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = System.currentTimeMillis()) else it })
-                                                pingResults = pingResults - s.id
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            Toast.makeText(ctx, e.message ?: "Update failed", Toast.LENGTH_LONG).show()
-                                        } finally {
-                                            busy = null
-                                        }
-                                    }
-                                }
-                            ) {
-                                if (busy == s.id) {
-                                    LoadingIndicator(modifier = Modifier.size(24.dp))
-                                } else {
-                                    Text("Update")
-                                }
-                            }
-                            TextButton(
-                                enabled = busy == null && pingingSub == null && s.configs.any(::hasConnectionData),
-                                onClick = {
-                                    if (vpnRunning) {
-                                        Toast.makeText(ctx, "Disconnect to ping profiles", Toast.LENGTH_SHORT).show()
-                                        return@TextButton
-                                    }
-                                    scope.launch {
-                                        pingingSub = s.id
-                                        try {
-                                            val results = withContext(Dispatchers.IO) { XrayPinger.ping(s.configs) }
-                                            pingResults = pingResults + (s.id to results)
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            Toast.makeText(ctx, e.message ?: "Ping failed", Toast.LENGTH_LONG).show()
-                                        } finally {
-                                            pingingSub = null
-                                        }
-                                    }
-                                }
-                            ) {
-                                if (pingingSub == s.id) {
-                                    LoadingIndicator(modifier = Modifier.size(24.dp))
-                                } else {
-                                    Text("Ping")
-                                }
-                            }
-                        }
+
                         if (s.url.isNotBlank() && s.configs.isEmpty()) {
-                            Text("No profiles yet. Update this subscription to fetch them.",
-                                Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                            s.configs.forEachIndexed { i, c ->
-                                if (hasConnectionData(c)) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "No profiles yet. Update this subscription to fetch them.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            val visibleConfigs = remember(s.configs) {
+                                s.configs.mapIndexedNotNull { index, config ->
+                                    if (hasConnectionData(config)) index to config else null
+                                }
+                            }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+                                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+                            ) {
+                                itemsIndexed(visibleConfigs, key = { _, item -> item.first }) { visibleIdx, (i, c) ->
                                     val selected = activeSub == s.id && activeIdx == i
+                                    val protocolLabel = profileProtocolLabel(c)
                                     SegmentedListItem(
                                         selected = selected,
                                         onClick = {
@@ -224,73 +336,47 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                             store.activeSub = s.id
                                             store.activeIdx = i
                                         },
-                                        shapes = segmentedShapesFor(s.configs, i),
+                                        shapes = ListItemDefaults.segmentedShapes(
+                                            index = visibleIdx,
+                                            count = visibleConfigs.size
+                                        ),
                                         leadingContent = { RadioButton(selected = selected, onClick = null) },
-                                        content = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                        supportingContent = protocolLabel?.let { label ->
+                                            {
                                                 Text(
-                                                    configName(c),
-                                                    Modifier.weight(1f),
+                                                    label,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                pingResults[s.id]?.getOrNull(i)?.let { ping ->
-                                                    val label = ping.delayMs?.let { "$it ms" }
-                                                        ?: ping.error
-                                                        ?: if (ping.timedOut) "Timeout" else "Failed"
-                                                    Text(
-                                                        label,
-                                                        Modifier.padding(start = 12.dp),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
-                                                            else MaterialTheme.colorScheme.error
-                                                    )
-                                                }
                                             }
-                                        }
-                                    )
-                                } else {
-                                    val rawTitle = profileTitle(c)
-                                    val title = rawTitle.trim('-', '=', '_', '*', '#', '~', ' ')
-                                    if (title.isBlank()) {
-                                        HorizontalDivider(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                                            color = MaterialTheme.colorScheme.outlineVariant
-                                        )
-                                    } else {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.weight(1f),
-                                                color = MaterialTheme.colorScheme.outlineVariant
-                                            )
+                                        },
+                                        trailingContent = pingResults[s.id]?.getOrNull(i)?.let { ping ->
+                                            {
+                                                val label = ping.delayMs?.let { "$it ms" }
+                                                    ?: ping.error
+                                                    ?: if (ping.timedOut) "Timeout" else "Failed"
+                                                Text(
+                                                    label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
+                                                        else MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        },
+                                        content = {
                                             Text(
-                                                text = title,
-                                                modifier = Modifier.padding(horizontal = 12.dp),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                configName(c),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            HorizontalDivider(
-                                                modifier = Modifier.weight(1f),
-                                                color = MaterialTheme.colorScheme.outlineVariant
-                                            )
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
         }
         BackHandler(addMenuExpanded) { addMenuExpanded = false }
         FloatingActionButtonMenu(

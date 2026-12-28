@@ -61,6 +61,48 @@ fun hasConnectionData(raw: String): Boolean = runCatching {
     proto.isNotEmpty() && proto != "freedom" && proto != "blackhole"
 }.getOrDefault(false)
 
+private val nonProxyProtocols = setOf("freedom", "blackhole", "dns")
+
+private fun formatProtocolName(protocol: String): String = when (protocol.lowercase()) {
+    "vless" -> "VLESS"
+    "vmess" -> "VMess"
+    "trojan" -> "Trojan"
+    "shadowsocks" -> "Shadowsocks"
+    "socks" -> "SOCKS"
+    "http" -> "HTTP"
+    "wireguard" -> "WireGuard"
+    "hysteria" -> "Hysteria"
+    "hysteria2" -> "Hysteria2"
+    else -> protocol.uppercase()
+}
+
+fun profileProtocolLabel(raw: String): String? = runCatching {
+    val json = JSONObject(raw)
+    val outbounds = json.optJSONArray("outbounds")
+    val proxyProtocols = if (outbounds != null && outbounds.length() > 0) {
+        (0 until outbounds.length()).mapNotNull { i ->
+            outbounds.optJSONObject(i)
+                ?.optString("protocol")
+                ?.trim()
+                ?.lowercase()
+                ?.takeIf { it.isNotEmpty() && it !in nonProxyProtocols }
+        }
+    } else {
+        listOfNotNull(
+            json.optJSONObject("outbound")
+                ?.optString("protocol")
+                ?.trim()
+                ?.lowercase()
+                ?.takeIf { it.isNotEmpty() && it !in nonProxyProtocols }
+        )
+    }
+    when {
+        proxyProtocols.size > 1 -> "Balancer · ${proxyProtocols.size} servers"
+        proxyProtocols.size == 1 -> formatProtocolName(proxyProtocols[0])
+        else -> null
+    }
+}.getOrNull()
+
 fun profileTitle(raw: String): String =
     try {
         val obj = JSONObject(raw)
