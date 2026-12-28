@@ -72,6 +72,14 @@ fun addLocalProfiles(
     }
 }
 
+fun moveSubscription(subs: List<Subscription>, fromIndex: Int, toIndex: Int): List<Subscription> {
+    if (fromIndex == toIndex || fromIndex !in subs.indices || toIndex !in subs.indices) return subs
+    val mutable = subs.toMutableList()
+    val item = mutable.removeAt(fromIndex)
+    mutable.add(toIndex, item)
+    return mutable
+}
+
 fun configName(raw: String): String =
     try { JSONObject(raw).optString("remarks").ifBlank { "Config" } } catch (e: Exception) { "Config" }
 

@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,14 +28,21 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -163,19 +171,100 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                         }
                     )
                 }
+                val haptics = LocalHapticFeedback.current
+                var draggingSubId by remember { mutableStateOf<String?>(null) }
+                var dragOffsetX by remember { mutableFloatStateOf(0f) }
+                val tabBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+                val latestSubs by rememberUpdatedState(subs)
                 val tabsContent: @Composable () -> Unit = {
                     subs.forEachIndexed { index, s ->
-                        Tab(
-                            selected = selectedTab == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            text = {
-                                Text(
-                                    tabTitle(s),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
+                        key(s.id) {
+                            val isDragging = draggingSubId == s.id
+                            Tab(
+                                selected = selectedTab == index,
+                                onClick = {
+                                    if (draggingSubId == null) {
+                                        scope.launch { pagerState.animateScrollToPage(index) }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .zIndex(if (isDragging) 1f else 0f)
+                                    .onGloballyPositioned { coords ->
+                                        tabBounds[s.id] = coords.positionInParent().x to coords.size.width.toFloat()
+                                    }
+                                    .graphicsLayer {
+                                        if (isDragging) {
+                                            translationX = dragOffsetX
+                                            scaleX = 1.05f
+                                            scaleY = 1.05f
+                                            alpha = 0.9f
+                                        }
+                                    }
+                                    .pointerInput(s.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                if (latestSubs.size > 1) {
+                                                    draggingSubId = s.id
+                                                    dragOffsetX = 0f
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                draggingSubId = null
+                                                dragOffsetX = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggingSubId = null
+                                                dragOffsetX = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                if (draggingSubId != s.id) return@detectDragGesturesAfterLongPress
+                                                change.consume()
+                                                dragOffsetX += dragAmount.x
+                                                val currentList = latestSubs
+                                                val curIdx = currentList.indexOfFirst { it.id == s.id }
+                                                if (curIdx < 0) return@detectDragGesturesAfterLongPress
+                                                val (curLeft, curWidth) = tabBounds[s.id] ?: return@detectDragGesturesAfterLongPress
+                                                val draggedCenter = curLeft + curWidth / 2f + dragOffsetX
+                                                val targetIdx = when {
+                                                    dragOffsetX > 0f && curIdx < currentList.lastIndex -> {
+                                                        val nextId = currentList[curIdx + 1].id
+                                                        val (nextLeft, nextWidth) = tabBounds[nextId] ?: return@detectDragGesturesAfterLongPress
+                                                        if (draggedCenter > nextLeft + nextWidth / 2f) curIdx + 1 else curIdx
+                                                    }
+                                                    dragOffsetX < 0f && curIdx > 0 -> {
+                                                        val prevId = currentList[curIdx - 1].id
+                                                        val (prevLeft, prevWidth) = tabBounds[prevId] ?: return@detectDragGesturesAfterLongPress
+                                                        if (draggedCenter < prevLeft + prevWidth / 2f) curIdx - 1 else curIdx
+                                                    }
+                                                    else -> curIdx
+                                                }
+                                                if (targetIdx != curIdx) {
+                                                    val targetId = currentList[targetIdx].id
+                                                    val (targetLeft, targetWidth) = tabBounds[targetId] ?: return@detectDragGesturesAfterLongPress
+                                                    val viewedId = currentList.getOrNull(pagerState.currentPage)?.id
+                                                    val reordered = moveSubscription(currentList, curIdx, targetIdx)
+                                                    dragOffsetX -= (targetLeft + targetWidth / 2f) - (curLeft + curWidth / 2f)
+                                                    save(reordered)
+                                                    if (viewedId != null) {
+                                                        val newPage = reordered.indexOfFirst { it.id == viewedId }
+                                                        if (newPage >= 0 && newPage != pagerState.currentPage) {
+                                                            scope.launch { pagerState.scrollToPage(newPage) }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    },
+                                text = {
+                                    Text(
+                                        tabTitle(s),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
                 if (subs.size <= 3) {

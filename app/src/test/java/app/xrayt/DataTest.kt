@@ -111,4 +111,18 @@ class DataTest {
         assertEquals(3, second[1].configs.size)
         assertEquals(200L, second[1].updatedAt)
     }
+
+    @Test
+    fun moveSubscriptionReordersAndIgnoresInvalidIndices() {
+        val subs = listOf(
+            Subscription(id = "a", name = "A"),
+            Subscription(id = "b", name = "B"),
+            Subscription(id = "c", name = "C")
+        )
+        assertEquals(listOf("b", "a", "c"), moveSubscription(subs, 0, 1).map { it.id })
+        assertEquals(listOf("c", "a", "b"), moveSubscription(subs, 2, 0).map { it.id })
+        assertEquals(subs, moveSubscription(subs, 1, 1))
+        assertEquals(subs, moveSubscription(subs, -1, 1))
+        assertEquals(subs, moveSubscription(subs, 0, 5))
+    }
 }
