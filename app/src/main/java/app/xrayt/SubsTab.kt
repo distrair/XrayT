@@ -156,18 +156,16 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                             val currentPos = tabPositions[current]
                             val targetPos = tabPositions[target]
                             val left = lerp(currentPos.left, targetPos.left, fraction)
-                            val tabWidth = lerp(currentPos.width, targetPos.width, fraction)
                             val indicatorWidth = lerp(currentPos.contentWidth, targetPos.contentWidth, fraction)
                                 .coerceAtLeast(24.dp)
-                            val indicatorOffset = left + (tabWidth - indicatorWidth) / 2
                             val widthPx = indicatorWidth.roundToPx()
                             val placeable = measurable.measure(
                                 constraints.copy(minWidth = widthPx, maxWidth = widthPx)
                             )
-                            layout(constraints.maxWidth, constraints.maxHeight) {
+                            layout(placeable.width, placeable.height) {
                                 placeable.placeRelative(
-                                    x = indicatorOffset.roundToPx(),
-                                    y = constraints.maxHeight - placeable.height
+                                    x = left.roundToPx(),
+                                    y = 0
                                 )
                             }
                         }
