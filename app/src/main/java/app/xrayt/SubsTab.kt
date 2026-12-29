@@ -65,11 +65,14 @@ private fun formatUpdatedAgo(updatedAt: Long, now: Long = System.currentTimeMill
     }
 }
 
+private data class PendingProfileDelete(val subId: String, val index: Int, val name: String)
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -> Unit) {
     var edit by remember { mutableStateOf<Subscription?>(null) }
     var pendingDelete by remember { mutableStateOf<Subscription?>(null) }
+    var pendingProfileDelete by remember { mutableStateOf<PendingProfileDelete?>(null) }
     var importUriDialog by rememberSaveable { mutableStateOf(false) }
     var importUriText by rememberSaveable { mutableStateOf("") }
     var addMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -494,22 +497,11 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                                         if (isLocal) {
                                                             IconButton(
                                                                 onClick = {
-                                                                    val explicitSelection = if (activeSub == s.id) {
-                                                                        when {
-                                                                            activeIdx == i -> null to 0
-                                                                            activeIdx > i -> s.id to (activeIdx - 1)
-                                                                            else -> activeSub to activeIdx
-                                                                        }
-                                                                    } else {
-                                                                        activeSub to activeIdx
-                                                                    }
-                                                                    pingResults[s.id]?.let { list ->
-                                                                        if (i in list.indices) {
-                                                                            val updated = list.filterIndexed { idx, _ -> idx != i }
-                                                                            pingResults = if (updated.isEmpty()) pingResults - s.id else pingResults + (s.id to updated)
-                                                                        }
-                                                                    }
-                                                                    saveAndReconcile(removeProfile(subs, s.id, i), explicitSelection)
+                                                                    pendingProfileDelete = PendingProfileDelete(
+                                                                        subId = s.id,
+                                                                        index = i,
+                                                                        name = configName(c)
+                                                                    )
                                                                 },
                                                                 modifier = Modifier.size(36.dp)
                                                             ) {
@@ -669,6 +661,37 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
+    pendingProfileDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingProfileDelete = null },
+            title = { Text("Remove profile?") },
+            text = { Text("${target.name} will be removed from $LOCAL_PROFILES_SUB_NAME.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val explicitSelection = if (activeSub == target.subId) {
+                        when {
+                            activeIdx == target.index -> null to 0
+                            activeIdx > target.index -> target.subId to (activeIdx - 1)
+                            else -> activeSub to activeIdx
+                        }
+                    } else {
+                        activeSub to activeIdx
+                    }
+                    pingResults[target.subId]?.let { list ->
+                        if (target.index in list.indices) {
+                            val updated = list.filterIndexed { idx, _ -> idx != target.index }
+                            pingResults = if (updated.isEmpty()) pingResults - target.subId else pingResults + (target.subId to updated)
+                        }
+                    }
+                    saveAndReconcile(removeProfile(subs, target.subId, target.index), explicitSelection)
+                    pendingProfileDelete = null
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProfileDelete = null }) { Text("Cancel") }
             }
         )
     }
