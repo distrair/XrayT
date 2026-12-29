@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MonitorHeart
@@ -80,6 +81,19 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
     val vpnRunning by XrayVpnService.running.collectAsState()
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    fun saveAndReconcile(
+        newSubs: List<Subscription>,
+        explicitSelection: Pair<String?, Int>? = null
+    ) {
+        val (nextSub, nextIdx) = explicitSelection ?: reconcileActiveSelection(subs, newSubs, activeSub, activeIdx)
+        if (nextSub != activeSub || nextIdx != activeIdx) {
+            activeSub = nextSub
+            activeIdx = nextIdx
+            store.activeSub = nextSub
+            store.activeIdx = nextIdx
+        }
+        save(newSubs)
+    }
     val jsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -90,7 +104,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                     }
                     val configs = withContext(Dispatchers.IO) { Fetcher.parse(body) }
                     check(configs.isNotEmpty()) { "No supported profiles found" }
-                    save(addLocalProfiles(subs, configs))
+                    saveAndReconcile(addLocalProfiles(subs, configs))
                     Toast.makeText(ctx, "Imported ${configs.size} profile(s)", Toast.LENGTH_SHORT).show()
                 } catch (e: CancellationException) {
                     throw e
@@ -245,7 +259,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                                     val viewedId = currentList.getOrNull(pagerState.currentPage)?.id
                                                     val reordered = moveSubscription(currentList, curIdx, targetIdx)
                                                     dragOffsetX -= (targetLeft + targetWidth / 2f) - (curLeft + curWidth / 2f)
-                                                    save(reordered)
+                                                    saveAndReconcile(reordered)
                                                     if (viewedId != null) {
                                                         val newPage = reordered.indexOfFirst { it.id == viewedId }
                                                         if (newPage >= 0 && newPage != pagerState.currentPage) {
@@ -354,10 +368,11 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                             busy = s.id
                                             try {
                                                 val c = withContext(Dispatchers.IO) { Fetcher.fetch(s) }
+                                                val now = System.currentTimeMillis()
+                                                saveAndReconcile(subs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = now) else it })
                                                 if (c == s.configs) {
                                                     Toast.makeText(ctx, "Up to date", Toast.LENGTH_SHORT).show()
                                                 } else {
-                                                    save(subs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = System.currentTimeMillis()) else it })
                                                     pingResults = pingResults - s.id
                                                 }
                                             } catch (e: CancellationException) {
@@ -395,7 +410,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                     expanded = menuExpanded,
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
-                                    if (s.url.isNotBlank() || s.configs.isEmpty()) {
+                                    if (!isLocalProfilesSub(s)) {
                                         DropdownMenuItem(
                                             text = { Text("Edit") },
                                             onClick = { menuExpanded = false; edit = s }
@@ -456,17 +471,59 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                                 )
                                             }
                                         },
-                                        trailingContent = pingResults[s.id]?.getOrNull(i)?.let { ping ->
-                                            {
-                                                val label = ping.delayMs?.let { "$it ms" }
-                                                    ?: ping.error
-                                                    ?: if (ping.timedOut) "Timeout" else "Failed"
-                                                Text(
-                                                    label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
-                                                        else MaterialTheme.colorScheme.error
-                                                )
+                                        trailingContent = run {
+                                            val ping = pingResults[s.id]?.getOrNull(i)
+                                            val isLocal = isLocalProfilesSub(s)
+                                            if (ping != null || isLocal) {
+                                                {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        if (ping != null) {
+                                                            val label = ping.delayMs?.let { "$it ms" }
+                                                                ?: ping.error
+                                                                ?: if (ping.timedOut) "Timeout" else "Failed"
+                                                            Text(
+                                                                label,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
+                                                                    else MaterialTheme.colorScheme.error
+                                                            )
+                                                        }
+                                                        if (isLocal) {
+                                                            IconButton(
+                                                                onClick = {
+                                                                    val explicitSelection = if (activeSub == s.id) {
+                                                                        when {
+                                                                            activeIdx == i -> null to 0
+                                                                            activeIdx > i -> s.id to (activeIdx - 1)
+                                                                            else -> activeSub to activeIdx
+                                                                        }
+                                                                    } else {
+                                                                        activeSub to activeIdx
+                                                                    }
+                                                                    pingResults[s.id]?.let { list ->
+                                                                        if (i in list.indices) {
+                                                                            val updated = list.filterIndexed { idx, _ -> idx != i }
+                                                                            pingResults = if (updated.isEmpty()) pingResults - s.id else pingResults + (s.id to updated)
+                                                                        }
+                                                                    }
+                                                                    saveAndReconcile(removeProfile(subs, s.id, i), explicitSelection)
+                                                                },
+                                                                modifier = Modifier.size(36.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.DeleteOutline,
+                                                                    contentDescription = "Remove profile",
+                                                                    modifier = Modifier.size(20.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                null
                                             }
                                         },
                                         content = {
@@ -546,7 +603,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
     }
     edit?.let { cur ->
         SubDialog(cur, onDismiss = { edit = null }) { n ->
-            save(if (subs.any { it.id == n.id }) subs.map { if (it.id == n.id) n else it } else subs + n)
+            saveAndReconcile(if (subs.any { it.id == n.id }) subs.map { if (it.id == n.id) n else it } else subs + n)
             edit = null
         }
     }
@@ -581,7 +638,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                     Fetcher.parse(value).singleOrNull()
                                         ?: error("URI must contain exactly one supported profile")
                                 }
-                                save(addLocalProfiles(subs, listOf(config)))
+                                saveAndReconcile(addLocalProfiles(subs, listOf(config)))
                                 importUriDialog = false
                                 Toast.makeText(ctx, "URI imported", Toast.LENGTH_SHORT).show()
                             } catch (e: CancellationException) {
@@ -605,7 +662,8 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
             text = { Text("${sub.name.ifBlank { sub.url.ifBlank { "Imported profiles" } }} and its profiles will be removed.") },
             confirmButton = {
                 TextButton(onClick = {
-                    save(subs.filter { it.id != sub.id })
+                    pingResults = pingResults - sub.id
+                    saveAndReconcile(subs.filter { it.id != sub.id })
                     pendingDelete = null
                 }) { Text("Delete") }
             },
@@ -632,10 +690,13 @@ fun SubDialog(s: Subscription, onDismiss: () -> Unit, onSave: (Subscription) -> 
         onDismissRequest = onDismiss,
         title = { Text("Subscription") },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(s.copy(name = name.trim(), url = url.trim(), hwid = hwid.trim(), userAgent = ua.trim(),
-                    extraHeaders = hdr))
-            }) { Text("Save") }
+            TextButton(
+                enabled = name.isNotBlank() || url.isNotBlank(),
+                onClick = {
+                    onSave(s.copy(name = name.trim(), url = url.trim(), hwid = hwid.trim(), userAgent = ua.trim(),
+                        extraHeaders = hdr))
+                }
+            ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         text = {

@@ -15,16 +15,19 @@ object XrayPinger {
     private const val TIMEOUT_SECONDS = 5
     private const val TEST_URL = "https://www.gstatic.com/generate_204"
 
+    internal fun buildPingConfig(raw: String): String {
+        check(hasConnectionData(raw)) { "No connection data in profile" }
+        val config = JSONObject(raw)
+        val outbounds = config.optJSONArray("outbounds")?.takeIf { it.length() > 0 }
+            ?: JSONArray().put(config.getJSONObject("outbound"))
+        return JSONObject().put("outbounds", outbounds).toString()
+    }
+
     /** Blocking; call from a background thread. Results keep the input profile order. */
     fun ping(configs: List<String>): List<ProfilePing> {
         return configs.chunked(MAX_BATCH_SIZE).flatMap { batch ->
             val parsed = batch.map { raw ->
-                runCatching {
-                    check(hasConnectionData(raw)) { "No connection data in profile" }
-                    val config = JSONObject(raw)
-                    val outbounds = config.getJSONArray("outbounds")
-                    JSONObject().put("outbounds", outbounds).toString()
-                }
+                runCatching { buildPingConfig(raw) }
             }
 
             val validConfigs = parsed.mapNotNull { it.getOrNull() }

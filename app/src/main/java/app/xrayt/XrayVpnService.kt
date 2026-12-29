@@ -271,7 +271,7 @@ class XrayVpnService : VpnService() {
     override fun onRevoke() = stopVpnAsync()
     override fun onDestroy() {
         try { unregisterReceiver(queryReceiver) } catch (_: Exception) {}
-        stopVpn(lastError.value)
+        stopVpnAsync(lastError.value)
         super.onDestroy()
     }
 }

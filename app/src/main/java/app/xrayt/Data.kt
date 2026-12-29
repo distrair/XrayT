@@ -1,6 +1,7 @@
 package app.xrayt
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -49,15 +50,16 @@ data class Subscription(
 const val LOCAL_PROFILES_SUB_ID = "local-profiles"
 const val LOCAL_PROFILES_SUB_NAME = "Local Profiles"
 
+fun isLocalProfilesSub(sub: Subscription): Boolean =
+    sub.id == LOCAL_PROFILES_SUB_ID || (sub.url.isBlank() && sub.name == LOCAL_PROFILES_SUB_NAME)
+
 fun addLocalProfiles(
     subs: List<Subscription>,
     newConfigs: List<String>,
     now: Long = System.currentTimeMillis()
 ): List<Subscription> {
     if (newConfigs.isEmpty()) return subs
-    val idx = subs.indexOfFirst {
-        it.id == LOCAL_PROFILES_SUB_ID || (it.url.isBlank() && it.name == LOCAL_PROFILES_SUB_NAME)
-    }
+    val idx = subs.indexOfFirst(::isLocalProfilesSub)
     return if (idx >= 0) {
         subs.mapIndexed { i, sub ->
             if (i == idx) sub.copy(configs = sub.configs + newConfigs, updatedAt = now) else sub
@@ -70,6 +72,32 @@ fun addLocalProfiles(
             updatedAt = now
         )
     }
+}
+
+fun removeProfile(subs: List<Subscription>, subId: String, index: Int): List<Subscription> {
+    val sub = subs.firstOrNull { it.id == subId } ?: return subs
+    if (index !in sub.configs.indices) return subs
+    val updatedConfigs = sub.configs.filterIndexed { i, _ -> i != index }
+    return if (updatedConfigs.isEmpty() && isLocalProfilesSub(sub)) {
+        subs.filter { it.id != subId }
+    } else {
+        subs.map { if (it.id == subId) it.copy(configs = updatedConfigs) else it }
+    }
+}
+
+fun reconcileActiveSelection(
+    oldSubs: List<Subscription>,
+    newSubs: List<Subscription>,
+    activeSub: String?,
+    activeIdx: Int
+): Pair<String?, Int> {
+    if (activeSub == null) return null to 0
+    val newSub = newSubs.firstOrNull { it.id == activeSub } ?: return null to 0
+    val oldConfig = oldSubs.firstOrNull { it.id == activeSub }?.configs?.getOrNull(activeIdx)
+        ?: return null to 0
+    if (newSub.configs.getOrNull(activeIdx) == oldConfig) return activeSub to activeIdx
+    val movedIdx = newSub.configs.indexOf(oldConfig)
+    return if (movedIdx >= 0) activeSub to movedIdx else null to 0
 }
 
 fun moveSubscription(subs: List<Subscription>, fromIndex: Int, toIndex: Int): List<Subscription> {
@@ -198,4 +226,12 @@ class Store(ctx: Context) {
     var geoUpdated: Long
         get() = sp.getLong("geoUpdated", 0)
         set(v) = sp.edit().putLong("geoUpdated", v).apply()
+
+    fun observeGeoUpdated(onChanged: (Long) -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "geoUpdated") onChanged(geoUpdated)
+        }
+        sp.registerOnSharedPreferenceChangeListener(listener)
+        return { sp.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 }

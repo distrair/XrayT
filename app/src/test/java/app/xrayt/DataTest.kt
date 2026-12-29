@@ -125,4 +125,51 @@ class DataTest {
         assertEquals(subs, moveSubscription(subs, -1, 1))
         assertEquals(subs, moveSubscription(subs, 0, 5))
     }
+
+    @Test
+    fun removeProfileRemovesEntryAndDropsEmptyLocalProfilesSub() {
+        val local = Subscription(
+            id = LOCAL_PROFILES_SUB_ID,
+            name = LOCAL_PROFILES_SUB_NAME,
+            configs = listOf("""{"remarks":"A"}""", """{"remarks":"B"}""")
+        )
+        val remote = Subscription(id = "r1", name = "Remote", url = "https://example.com/sub", configs = listOf("""{"remarks":"R"}"""))
+
+        val afterFirst = removeProfile(listOf(local, remote), LOCAL_PROFILES_SUB_ID, 0)
+        assertEquals(2, afterFirst.size)
+        assertEquals(listOf("""{"remarks":"B"}"""), afterFirst[0].configs)
+
+        val afterLast = removeProfile(afterFirst, LOCAL_PROFILES_SUB_ID, 0)
+        assertEquals(1, afterLast.size)
+        assertEquals("r1", afterLast[0].id)
+
+        assertEquals(afterFirst, removeProfile(afterFirst, "missing", 0))
+        assertEquals(afterFirst, removeProfile(afterFirst, LOCAL_PROFILES_SUB_ID, 5))
+    }
+
+    @Test
+    fun reconcileActiveSelectionHandlesDeletedMovedAndRemovedConfigs() {
+        val cfgA = """{"remarks":"A"}"""
+        val cfgB = """{"remarks":"B"}"""
+        val sub = Subscription(id = "s1", name = "Sub", url = "https://example.com/sub", configs = listOf(cfgA, cfgB))
+        val oldSubs = listOf(sub)
+
+        assertEquals(null to 0, reconcileActiveSelection(oldSubs, emptyList(), "s1", 0))
+        assertEquals("s1" to 1, reconcileActiveSelection(oldSubs, listOf(sub.copy(configs = listOf(cfgB, cfgA))), "s1", 0))
+        assertEquals("s1" to 0, reconcileActiveSelection(oldSubs, oldSubs, "s1", 0))
+        assertEquals(null to 0, reconcileActiveSelection(oldSubs, listOf(sub.copy(configs = listOf(cfgB))), "s1", 0))
+        assertEquals(null to 0, reconcileActiveSelection(oldSubs, oldSubs, null, 0))
+    }
+
+    @Test
+    fun buildPingConfigSupportsOutboundsAndLegacyOutbound() {
+        val arrayCfg = """{"remarks":"A","outbounds":[{"protocol":"vless"}]}"""
+        val arrayOut = JSONObject(XrayPinger.buildPingConfig(arrayCfg))
+        assertEquals("vless", arrayOut.getJSONArray("outbounds").getJSONObject(0).getString("protocol"))
+
+        val legacyCfg = """{"remarks":"B","outbound":{"protocol":"vmess"}}"""
+        val legacyOut = JSONObject(XrayPinger.buildPingConfig(legacyCfg))
+        assertEquals(1, legacyOut.getJSONArray("outbounds").length())
+        assertEquals("vmess", legacyOut.getJSONArray("outbounds").getJSONObject(0).getString("protocol"))
+    }
 }

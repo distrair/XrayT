@@ -75,6 +75,10 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
 
     var geoAuto by remember { mutableStateOf(store.geoAuto) }
     var geoTs by remember { mutableLongStateOf(store.geoUpdated) }
+    DisposableEffect(store) {
+        geoTs = store.geoUpdated
+        onDispose(store.observeGeoUpdated { geoTs = it })
+    }
     var geoBusy by remember { mutableStateOf(false) }
     val sub = subs.firstOrNull { it.id == store.activeSub }
     val config = sub?.configs?.getOrNull(store.activeIdx)?.takeIf(::hasConnectionData)
