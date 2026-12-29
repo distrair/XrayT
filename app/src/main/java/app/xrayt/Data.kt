@@ -138,29 +138,63 @@ private fun formatProtocolName(protocol: String): String = when (protocol.lowerc
     else -> protocol.uppercase()
 }
 
+private fun formatTransportName(network: String): String = when (network.lowercase()) {
+    "tcp" -> "TCP"
+    "raw" -> "RAW"
+    "ws" -> "WS"
+    "grpc" -> "gRPC"
+    "xhttp" -> "XHTTP"
+    "splithttp" -> "SplitHTTP"
+    "httpupgrade" -> "HTTPUpgrade"
+    "h2", "http" -> "H2"
+    "kcp" -> "mKCP"
+    "quic" -> "QUIC"
+    else -> network.uppercase()
+}
+
+private fun formatSecurityName(security: String): String = when (security.lowercase()) {
+    "tls" -> "TLS"
+    "reality" -> "Reality"
+    "none" -> "None"
+    else -> security.uppercase()
+}
+
 fun profileProtocolLabel(raw: String): String? = runCatching {
     val json = JSONObject(raw)
     val outbounds = json.optJSONArray("outbounds")
-    val proxyProtocols = if (outbounds != null && outbounds.length() > 0) {
+    val proxyOutbounds = if (outbounds != null && outbounds.length() > 0) {
         (0 until outbounds.length()).mapNotNull { i ->
-            outbounds.optJSONObject(i)
-                ?.optString("protocol")
-                ?.trim()
-                ?.lowercase()
-                ?.takeIf { it.isNotEmpty() && it !in nonProxyProtocols }
+            outbounds.optJSONObject(i)?.takeIf { obj ->
+                val proto = obj.optString("protocol").trim().lowercase()
+                proto.isNotEmpty() && proto !in nonProxyProtocols
+            }
         }
     } else {
         listOfNotNull(
-            json.optJSONObject("outbound")
-                ?.optString("protocol")
-                ?.trim()
-                ?.lowercase()
-                ?.takeIf { it.isNotEmpty() && it !in nonProxyProtocols }
+            json.optJSONObject("outbound")?.takeIf { obj ->
+                val proto = obj.optString("protocol").trim().lowercase()
+                proto.isNotEmpty() && proto !in nonProxyProtocols
+            }
         )
     }
     when {
-        proxyProtocols.size > 1 -> "Balancer · ${proxyProtocols.size} servers"
-        proxyProtocols.size == 1 -> formatProtocolName(proxyProtocols[0])
+        proxyOutbounds.size > 1 -> "Balancer · ${proxyOutbounds.size} servers"
+        proxyOutbounds.size == 1 -> {
+            val outbound = proxyOutbounds[0]
+            val protocol = outbound.optString("protocol").trim().lowercase()
+            if (protocol == "vless") {
+                val stream = outbound.optJSONObject("streamSettings")
+                val network = stream?.optString("network")?.trim()?.takeIf { it.isNotEmpty() }
+                val security = stream?.optString("security")?.trim()?.takeIf { it.isNotEmpty() }
+                listOfNotNull(
+                    "VLESS",
+                    network?.let(::formatTransportName),
+                    security?.let(::formatSecurityName)
+                ).joinToString(" · ")
+            } else {
+                formatProtocolName(protocol)
+            }
+        }
         else -> null
     }
 }.getOrNull()

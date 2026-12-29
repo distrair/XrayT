@@ -84,7 +84,23 @@ class DataTest {
     @Test
     fun profileProtocolLabelFormatsSingleAndBalancerProfiles() {
         assertEquals("VLESS", profileProtocolLabel("""{"outbounds":[{"protocol":"vless"}]}"""))
-        assertEquals("VMess", profileProtocolLabel("""{"outbounds":[{"protocol":"vmess"},{"protocol":"freedom"}]}"""))
+        assertEquals(
+            "VLESS · TCP · Reality",
+            profileProtocolLabel("""{"outbounds":[{"protocol":"vless","streamSettings":{"network":"tcp","security":"reality"}}]}""")
+        )
+        assertEquals(
+            "VLESS · WS · TLS",
+            profileProtocolLabel("""{"outbounds":[{"protocol":"vless","streamSettings":{"network":"ws","security":"tls"}}]}""")
+        )
+        assertEquals(
+            "VLESS · XHTTP · None",
+            profileProtocolLabel("""{"outbounds":[{"protocol":"vless","streamSettings":{"network":"xhttp","security":"none"}}]}""")
+        )
+        assertEquals(
+            "VLESS · gRPC",
+            profileProtocolLabel("""{"outbounds":[{"protocol":"vless","streamSettings":{"network":"grpc"}}]}""")
+        )
+        assertEquals("VMess", profileProtocolLabel("""{"outbounds":[{"protocol":"vmess","streamSettings":{"network":"ws","security":"tls"}},{"protocol":"freedom"}]}"""))
         assertEquals("Trojan", profileProtocolLabel("""{"outbound":{"protocol":"trojan"}}"""))
         assertEquals(
             "Balancer · 3 servers",
