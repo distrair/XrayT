@@ -1,6 +1,9 @@
 package app.xrayt
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -33,42 +36,60 @@ fun Root(store: Store, onConnect: () -> Unit, onDisconnect: () -> Unit) {
             NavItem("Apps", Icons.Filled.Apps, Icons.Outlined.Apps)
         )
     }
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            navItems.forEachIndexed { i, destination ->
-                item(
-                    selected = tab == i,
-                    onClick = { tab = i },
-                    icon = {
-                        Icon(
-                            imageVector = if (tab == i) destination.selectedIcon else destination.unselectedIcon,
-                            contentDescription = destination.label
+    var selection by remember(store) { mutableStateOf(store.activeSub to store.activeIdx) }
+    val select: (String?, Int) -> Unit = { id, index ->
+        selection = id to index
+        store.activeSub = id
+        store.activeIdx = index
+    }
+    val scope = rememberCoroutineScope()
+    val connection: @Composable ((() -> Unit)?) -> Unit = { openApps ->
+        ConnectTab(store, subs, selection, onConnect, onDisconnect, scope, openApps)
+    }
+    val profiles: @Composable (Boolean) -> Unit = { wide ->
+        SubsTab(subs, save, selection, select, wide)
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (maxWidth >= 720.dp) {
+            val showApps = tab == 2
+            val showProfiles = { tab = 1 }
+            BackHandler(enabled = showApps, onBack = showProfiles)
+            Row(Modifier.safeDrawingPadding().widthIn(max = 1360.dp).fillMaxSize()) {
+                Box(Modifier.widthIn(min = 312.dp).fillMaxWidth(0.38f)) {
+                    connection { tab = if (showApps) 1 else 2 }
+                }
+                VerticalDivider(Modifier.padding(vertical = 16.dp))
+                Box(Modifier.weight(1f)) {
+                    if (showApps) AppsTab(store, showProfiles) else profiles(true)
+                }
+            }
+        } else {
+            NavigationSuiteScaffold(
+                navigationSuiteItems = {
+                    navItems.forEachIndexed { i, destination ->
+                        item(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            icon = {
+                                Icon(
+                                    imageVector = if (tab == i) destination.selectedIcon else destination.unselectedIcon,
+                                    contentDescription = destination.label
+                                )
+                            },
+                            label = { Text(destination.label) }
                         )
-                    },
-                    label = { Text(destination.label) }
-                )
+                    }
+                }
+            ) {
+                Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                    when (tab) {
+                        0 -> connection(null)
+                        1 -> profiles(false)
+                        else -> AppsTab(store)
+                    }
+                }
             }
         }
-    ) {
-        Box(Modifier.fillMaxSize().statusBarsPadding()) {
-            AppPageContent(tab, store, subs, save, onConnect, onDisconnect)
-        }
-    }
-}
-
-@Composable
-private fun AppPageContent(
-    tab: Int,
-    store: Store,
-    subs: List<Subscription>,
-    save: (List<Subscription>) -> Unit,
-    onConnect: () -> Unit,
-    onDisconnect: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    when (tab) {
-        0 -> ConnectTab(store, subs, onConnect, onDisconnect, scope)
-        1 -> SubsTab(store, subs, save)
-        else -> AppsTab(store)
     }
 }

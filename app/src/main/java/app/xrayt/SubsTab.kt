@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
@@ -121,7 +122,13 @@ private fun QrCodeBox(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -> Unit) {
+fun SubsTab(
+    subs: List<Subscription>,
+    save: (List<Subscription>) -> Unit,
+    selection: Pair<String?, Int>,
+    select: (String?, Int) -> Unit,
+    wide: Boolean
+) {
     var edit by remember { mutableStateOf<Subscription?>(null) }
     var pendingDelete by remember { mutableStateOf<Subscription?>(null) }
     var pendingProfileDelete by remember { mutableStateOf<PendingProfileDelete?>(null) }
@@ -132,8 +139,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
     var importUriDialog by rememberSaveable { mutableStateOf(false) }
     var importUriText by rememberSaveable { mutableStateOf("") }
     var addMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    var activeSub by remember { mutableStateOf(store.activeSub) }
-    var activeIdx by remember { mutableIntStateOf(store.activeIdx) }
+    val (activeSub, activeIdx) = selection
     var busy by remember { mutableStateOf<String?>(null) }
     var pingingSub by remember { mutableStateOf<String?>(null) }
     var pingResults by remember { mutableStateOf<Map<String, List<ProfilePing>>>(emptyMap()) }
@@ -146,10 +152,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
     ) {
         val (nextSub, nextIdx) = explicitSelection ?: reconcileActiveSelection(subs, newSubs, activeSub, activeIdx)
         if (nextSub != activeSub || nextIdx != activeIdx) {
-            activeSub = nextSub
-            activeIdx = nextIdx
-            store.activeSub = nextSub
-            store.activeIdx = nextIdx
+            select(nextSub, nextIdx)
         }
         save(newSubs)
     }
@@ -360,7 +363,32 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                         }
                     }
                 }
-                if (subs.size <= 3) {
+                if (wide) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Box(Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(onClick = { expanded = true }) {
+                            Text(
+                                tabTitle(subs[selectedTab]),
+                                Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose subscription")
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            subs.forEachIndexed { index, sub ->
+                                DropdownMenuItem(
+                                    text = { Text(tabTitle(sub), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = {
+                                        expanded = false
+                                        scope.launch { pagerState.scrollToPage(index) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else if (subs.size <= 3) {
                     PrimaryTabRow(
                         selectedTabIndex = selectedTab,
                         indicator = tabIndicator,
@@ -543,10 +571,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                     SegmentedListItem(
                                         selected = selected,
                                         onClick = {
-                                            activeSub = s.id
-                                            activeIdx = i
-                                            store.activeSub = s.id
-                                            store.activeIdx = i
+                                            select(s.id, i)
                                         },
                                         shapes = ListItemDefaults.segmentedShapes(
                                             index = visibleIdx,

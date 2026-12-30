@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,7 +52,15 @@ private fun isReducedMotionEnabled(context: Context): Boolean = runCatching {
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, onDisconnect: () -> Unit, scope: CoroutineScope) {
+fun ConnectTab(
+    store: Store,
+    subs: List<Subscription>,
+    selection: Pair<String?, Int>,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    scope: CoroutineScope,
+    openApps: (() -> Unit)?
+) {
     val running by XrayVpnService.running.collectAsState()
     val err by XrayVpnService.lastError.collectAsState()
     val ctx = LocalContext.current
@@ -80,8 +90,8 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
         onDispose(store.observeGeoUpdated { geoTs = it })
     }
     var geoBusy by remember { mutableStateOf(false) }
-    val sub = subs.firstOrNull { it.id == store.activeSub }
-    val config = sub?.configs?.getOrNull(store.activeIdx)?.takeIf(::hasConnectionData)
+    val sub = subs.firstOrNull { it.id == selection.first }
+    val config = sub?.configs?.getOrNull(selection.second)?.takeIf(::hasConnectionData)
     val profileName = config?.let(::configName) ?: "No profile selected"
 
     val colorEffectsSpec = if (reducedMotion) snap<Color>() else MaterialTheme.motionScheme.fastEffectsSpec()
@@ -138,7 +148,7 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
     )
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val compactHeight = maxHeight < 680.dp
+        val compactHeight = maxHeight < 680.dp || err != null
         Column(
             Modifier.widthIn(max = 640.dp).fillMaxHeight().fillMaxWidth()
                 .then(if (compactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -148,7 +158,8 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(profileName, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    sub?.name?.ifBlank { sub.url } ?: "Choose a profile from Subscriptions",
+                    sub?.name?.ifBlank { sub.url.ifBlank { "Imported profiles" } }
+                        ?: if (openApps != null) "Choose a profile" else "Choose a profile from Subscriptions",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -168,9 +179,9 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
             Box(
                 Modifier.then(
                     if (compactHeight) Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                    else Modifier.weight(1f).fillMaxWidth().padding(bottom = 32.dp)
+                    else Modifier.weight(1f).fillMaxWidth().padding(bottom = if (openApps == null) 32.dp else 0.dp)
                 ),
-                contentAlignment = if (compactHeight) Alignment.Center else Alignment.BottomCenter
+                contentAlignment = if (compactHeight || openApps != null) Alignment.Center else Alignment.BottomCenter
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -294,6 +305,15 @@ fun ConnectTab(store: Store, subs: List<Subscription>, onConnect: () -> Unit, on
                             )
                         }
                     }
+                }
+            }
+
+            if (openApps != null) {
+                TextButton(onClick = openApps, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Apps, contentDescription = null)
+                    Text("App routing", Modifier.weight(1f).padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                 }
             }
 

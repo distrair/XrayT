@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,7 +27,7 @@ private fun loadApps(ctx: Context): List<AppInfo> {
 }
 
 @Composable
-fun AppsTab(store: Store) {
+fun AppsTab(store: Store, onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf(store.mode) }
     var sel by remember { mutableStateOf(store.apps) }
@@ -34,10 +36,17 @@ fun AppsTab(store: Store) {
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       Column(Modifier.widthIn(max = 840.dp).fillMaxHeight().fillMaxWidth().padding(horizontal = 20.dp)) {
-        Column(Modifier.padding(top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("App routing", style = MaterialTheme.typography.headlineSmall)
-            Text("Choose which apps use your Xray connection", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(top = 18.dp, bottom = 12.dp)) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to profiles")
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("App routing", style = MaterialTheme.typography.headlineSmall)
+                Text("Choose which apps use your Xray connection", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         val modeOptions = listOf(
             AppMode.PROXY_SELECTED to "Proxy",
