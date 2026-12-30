@@ -3,11 +3,11 @@ package app.xrayt
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +36,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -73,17 +76,48 @@ private fun formatUpdatedAgo(updatedAt: Long, now: Long = System.currentTimeMill
     }
 }
 
-private fun shareText(ctx: Context, subject: String, text: String, chooserTitle: String) {
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, subject)
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    ctx.startActivity(Intent.createChooser(sendIntent, chooserTitle))
+private fun copyToClipboard(ctx: Context, label: String, text: String) {
+    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(ctx, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+}
+
+private fun sanitizeJsonFilename(name: String): String {
+    val clean = name.trim().replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_')
+    return "${clean.ifBlank { "profile" }}.json"
 }
 
 private data class PendingProfileDelete(val subId: String, val subName: String, val index: Int, val name: String)
 private data class ProfileDetailsTarget(val name: String, val subName: String, val rawConfig: String)
+private data class ShareSubTarget(val name: String, val url: String)
+private data class ShareProfileTarget(val name: String, val rawConfig: String, val uri: String?)
+
+@Composable
+private fun QrCodeBox(text: String, modifier: Modifier = Modifier) {
+    val matrix = remember(text) { runCatching { QrCode.encode(text) }.getOrNull() }
+    if (matrix != null) {
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.medium,
+            color = Color.White
+        ) {
+            Canvas(modifier = Modifier.padding(14.dp).size(200.dp)) {
+                val cellSize = size.width / matrix.size
+                for (y in 0 until matrix.size) {
+                    for (x in 0 until matrix.size) {
+                        if (matrix[x, y]) {
+                            drawRect(
+                                color = Color.Black,
+                                topLeft = Offset(x * cellSize, y * cellSize),
+                                size = Size(cellSize + 0.5f, cellSize + 0.5f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -92,6 +126,9 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
     var pendingDelete by remember { mutableStateOf<Subscription?>(null) }
     var pendingProfileDelete by remember { mutableStateOf<PendingProfileDelete?>(null) }
     var profileDetails by remember { mutableStateOf<ProfileDetailsTarget?>(null) }
+    var shareSubTarget by remember { mutableStateOf<ShareSubTarget?>(null) }
+    var shareProfileTarget by remember { mutableStateOf<ShareProfileTarget?>(null) }
+    var pendingJsonExport by remember { mutableStateOf<String?>(null) }
     var importUriDialog by rememberSaveable { mutableStateOf(false) }
     var importUriText by rememberSaveable { mutableStateOf("") }
     var addMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +152,26 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
             store.activeIdx = nextIdx
         }
         save(newSubs)
+    }
+    val jsonExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val jsonToWrite = pendingJsonExport
+        pendingJsonExport = null
+        if (uri != null && jsonToWrite != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        ctx.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)
+                            ?.use { it.write(jsonToWrite) }
+                            ?: error("Could not write to the selected file")
+                    }
+                    Toast.makeText(ctx, "Exported profile JSON", Toast.LENGTH_SHORT).show()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, e.message ?: "Could not export JSON file", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
     val jsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -442,11 +499,9 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                                 text = { Text("Share") },
                                                 onClick = {
                                                     menuExpanded = false
-                                                    shareText(
-                                                        ctx = ctx,
-                                                        subject = tabTitle(s),
-                                                        text = s.url,
-                                                        chooserTitle = "Share subscription"
+                                                    shareSubTarget = ShareSubTarget(
+                                                        name = tabTitle(s),
+                                                        url = s.url
                                                     )
                                                 }
                                             )
@@ -568,15 +623,13 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                                             onClick = {
                                                                 profileMenuExpanded = false
                                                                 scope.launch {
-                                                                    val text = withContext(Dispatchers.IO) {
+                                                                    val uri = withContext(Dispatchers.IO) {
                                                                         Fetcher.convertXrayJsonToShareLink(c)
-                                                                            ?: formatProfileJson(c)
                                                                     }
-                                                                    shareText(
-                                                                        ctx = ctx,
-                                                                        subject = configName(c),
-                                                                        text = text,
-                                                                        chooserTitle = "Share profile"
+                                                                    shareProfileTarget = ShareProfileTarget(
+                                                                        name = configName(c),
+                                                                        rawConfig = c,
+                                                                        uri = uri
                                                                     )
                                                                 }
                                                             }
@@ -798,10 +851,82 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
             },
             dismissButton = {
                 TextButton(onClick = {
-                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Profile JSON", prettyJson))
-                    Toast.makeText(ctx, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                    copyToClipboard(ctx, "Profile JSON", prettyJson)
                 }) { Text("Copy JSON") }
+            }
+        )
+    }
+    shareSubTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { shareSubTarget = null },
+            title = { Text(target.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    QrCodeBox(target.url)
+                    Text(
+                        target.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { shareSubTarget = null }) { Text("Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    copyToClipboard(ctx, "Subscription URL", target.url)
+                }) { Text("Copy URL") }
+            }
+        )
+    }
+    shareProfileTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { shareProfileTarget = null },
+            title = { Text(target.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (target.uri != null) {
+                        QrCodeBox(target.uri)
+                    } else {
+                        Text(
+                            "This profile cannot be converted to a share URI. You can export it as a JSON file instead.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        if (target.uri != null) {
+                            FilledTonalButton(onClick = {
+                                copyToClipboard(ctx, "Profile URI", target.uri)
+                            }) {
+                                Text("Copy URI")
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            pendingJsonExport = formatProfileJson(target.rawConfig)
+                            jsonExporter.launch(sanitizeJsonFilename(target.name))
+                        }) {
+                            Text("Export JSON")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { shareProfileTarget = null }) { Text("Close") }
             }
         )
     }
