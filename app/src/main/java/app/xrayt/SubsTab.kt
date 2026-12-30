@@ -73,6 +73,15 @@ private fun formatUpdatedAgo(updatedAt: Long, now: Long = System.currentTimeMill
     }
 }
 
+private fun shareText(ctx: Context, subject: String, text: String, chooserTitle: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    ctx.startActivity(Intent.createChooser(sendIntent, chooserTitle))
+}
+
 private data class PendingProfileDelete(val subId: String, val subName: String, val index: Int, val name: String)
 private data class ProfileDetailsTarget(val name: String, val subName: String, val rawConfig: String)
 
@@ -428,6 +437,20 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                             text = { Text("Edit") },
                                             onClick = { menuExpanded = false; edit = s }
                                         )
+                                        if (s.url.isNotBlank()) {
+                                            DropdownMenuItem(
+                                                text = { Text("Share") },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    shareText(
+                                                        ctx = ctx,
+                                                        subject = tabTitle(s),
+                                                        text = s.url,
+                                                        chooserTitle = "Share subscription"
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
                                     DropdownMenuItem(
                                         text = { Text("Delete") },
@@ -545,17 +568,15 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                                             onClick = {
                                                                 profileMenuExpanded = false
                                                                 scope.launch {
-                                                                    val shareText = withContext(Dispatchers.IO) {
+                                                                    val text = withContext(Dispatchers.IO) {
                                                                         Fetcher.convertXrayJsonToShareLink(c)
                                                                             ?: formatProfileJson(c)
                                                                     }
-                                                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                                        type = "text/plain"
-                                                                        putExtra(Intent.EXTRA_SUBJECT, configName(c))
-                                                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                                                    }
-                                                                    ctx.startActivity(
-                                                                        Intent.createChooser(sendIntent, "Share profile")
+                                                                    shareText(
+                                                                        ctx = ctx,
+                                                                        subject = configName(c),
+                                                                        text = text,
+                                                                        chooserTitle = "Share profile"
                                                                     )
                                                                 }
                                                             }
