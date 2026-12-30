@@ -159,10 +159,10 @@ private fun formatSecurityName(security: String): String = when (security.lowerc
     else -> security.uppercase()
 }
 
-fun profileProtocolLabel(raw: String): String? = runCatching {
+private fun proxyOutbounds(raw: String): List<JSONObject> = runCatching {
     val json = JSONObject(raw)
     val outbounds = json.optJSONArray("outbounds")
-    val proxyOutbounds = if (outbounds != null && outbounds.length() > 0) {
+    if (outbounds != null && outbounds.length() > 0) {
         (0 until outbounds.length()).mapNotNull { i ->
             outbounds.optJSONObject(i)?.takeIf { obj ->
                 val proto = obj.optString("protocol").trim().lowercase()
@@ -177,7 +177,11 @@ fun profileProtocolLabel(raw: String): String? = runCatching {
             }
         )
     }
-    when {
+}.getOrDefault(emptyList())
+
+fun profileProtocolLabel(raw: String): String? {
+    val proxyOutbounds = proxyOutbounds(raw)
+    return when {
         proxyOutbounds.size > 1 -> "Balancer · ${proxyOutbounds.size} servers"
         proxyOutbounds.size == 1 -> {
             val outbound = proxyOutbounds[0]
@@ -197,7 +201,25 @@ fun profileProtocolLabel(raw: String): String? = runCatching {
         }
         else -> null
     }
-}.getOrNull()
+}
+
+fun profileEndpointLabel(raw: String): String? {
+    val outbound = proxyOutbounds(raw).singleOrNull() ?: return null
+    val settings = outbound.optJSONObject("settings") ?: return null
+    val target = settings.optJSONArray("vnext")?.optJSONObject(0)
+        ?: settings.optJSONArray("servers")?.optJSONObject(0)
+        ?: settings
+    val address = target.optString("address").trim()
+    val port = target.optInt("port", 0)
+    return when {
+        address.isNotEmpty() && port > 0 -> "$address:$port"
+        address.isNotEmpty() -> address
+        else -> null
+    }
+}
+
+fun formatProfileJson(raw: String): String =
+    runCatching { JSONObject(raw).toString(2) }.getOrDefault(raw)
 
 fun profileTitle(raw: String): String =
     try {

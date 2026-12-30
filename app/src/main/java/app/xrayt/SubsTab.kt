@@ -1,5 +1,9 @@
 package app.xrayt
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,16 +16,19 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material3.*
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
@@ -40,6 +47,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,7 +73,8 @@ private fun formatUpdatedAgo(updatedAt: Long, now: Long = System.currentTimeMill
     }
 }
 
-private data class PendingProfileDelete(val subId: String, val index: Int, val name: String)
+private data class PendingProfileDelete(val subId: String, val subName: String, val index: Int, val name: String)
+private data class ProfileDetailsTarget(val name: String, val subName: String, val rawConfig: String)
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -73,6 +82,7 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
     var edit by remember { mutableStateOf<Subscription?>(null) }
     var pendingDelete by remember { mutableStateOf<Subscription?>(null) }
     var pendingProfileDelete by remember { mutableStateOf<PendingProfileDelete?>(null) }
+    var profileDetails by remember { mutableStateOf<ProfileDetailsTarget?>(null) }
     var importUriDialog by rememberSaveable { mutableStateOf(false) }
     var importUriText by rememberSaveable { mutableStateOf("") }
     var addMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -474,48 +484,102 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
                                                 )
                                             }
                                         },
-                                        trailingContent = run {
+                                        trailingContent = {
                                             val ping = pingResults[s.id]?.getOrNull(i)
-                                            val isLocal = isLocalProfilesSub(s)
-                                            if (ping != null || isLocal) {
-                                                {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            var profileMenuExpanded by remember { mutableStateOf(false) }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (ping != null) {
+                                                    val label = ping.delayMs?.let { "$it ms" }
+                                                        ?: ping.error
+                                                        ?: if (ping.timedOut) "Timeout" else "Failed"
+                                                    Text(
+                                                        label,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
+                                                            else MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                                Box {
+                                                    IconButton(
+                                                        onClick = { profileMenuExpanded = true },
+                                                        modifier = Modifier.size(36.dp)
                                                     ) {
-                                                        if (ping != null) {
-                                                            val label = ping.delayMs?.let { "$it ms" }
-                                                                ?: ping.error
-                                                                ?: if (ping.timedOut) "Timeout" else "Failed"
-                                                            Text(
-                                                                label,
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                color = if (ping.delayMs != null) MaterialTheme.colorScheme.primary
-                                                                    else MaterialTheme.colorScheme.error
-                                                            )
-                                                        }
-                                                        if (isLocal) {
-                                                            IconButton(
-                                                                onClick = {
-                                                                    pendingProfileDelete = PendingProfileDelete(
-                                                                        subId = s.id,
-                                                                        index = i,
-                                                                        name = configName(c)
-                                                                    )
-                                                                },
-                                                                modifier = Modifier.size(36.dp)
-                                                            ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.MoreVert,
+                                                            contentDescription = "Profile actions",
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                    DropdownMenu(
+                                                        expanded = profileMenuExpanded,
+                                                        onDismissRequest = { profileMenuExpanded = false }
+                                                    ) {
+                                                        DropdownMenuItem(
+                                                            text = { Text("Details") },
+                                                            leadingIcon = {
                                                                 Icon(
-                                                                    imageVector = Icons.Filled.DeleteOutline,
-                                                                    contentDescription = "Remove profile",
-                                                                    modifier = Modifier.size(20.dp)
+                                                                    imageVector = Icons.Filled.Info,
+                                                                    contentDescription = null
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                profileMenuExpanded = false
+                                                                profileDetails = ProfileDetailsTarget(
+                                                                    name = configName(c),
+                                                                    subName = tabTitle(s),
+                                                                    rawConfig = c
                                                                 )
                                                             }
-                                                        }
+                                                        )
+                                                        DropdownMenuItem(
+                                                            text = { Text("Share") },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.Share,
+                                                                    contentDescription = null
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                profileMenuExpanded = false
+                                                                scope.launch {
+                                                                    val shareText = withContext(Dispatchers.IO) {
+                                                                        Fetcher.convertXrayJsonToShareLink(c)
+                                                                            ?: formatProfileJson(c)
+                                                                    }
+                                                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                                        type = "text/plain"
+                                                                        putExtra(Intent.EXTRA_SUBJECT, configName(c))
+                                                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                                                    }
+                                                                    ctx.startActivity(
+                                                                        Intent.createChooser(sendIntent, "Share profile")
+                                                                    )
+                                                                }
+                                                            }
+                                                        )
+                                                        DropdownMenuItem(
+                                                            text = { Text("Remove") },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.DeleteOutline,
+                                                                    contentDescription = null
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                profileMenuExpanded = false
+                                                                pendingProfileDelete = PendingProfileDelete(
+                                                                    subId = s.id,
+                                                                    subName = tabTitle(s),
+                                                                    index = i,
+                                                                    name = configName(c)
+                                                                )
+                                                            }
+                                                        )
                                                     }
                                                 }
-                                            } else {
-                                                null
                                             }
                                         },
                                         content = {
@@ -664,11 +728,67 @@ fun SubsTab(store: Store, subs: List<Subscription>, save: (List<Subscription>) -
             }
         )
     }
+    profileDetails?.let { target ->
+        val prettyJson = remember(target.rawConfig) { formatProfileJson(target.rawConfig) }
+        val protocol = remember(target.rawConfig) { profileProtocolLabel(target.rawConfig) }
+        val endpoint = remember(target.rawConfig) { profileEndpointLabel(target.rawConfig) }
+        AlertDialog(
+            onDismissRequest = { profileDetails = null },
+            title = { Text(target.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Subscription: ${target.subName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (protocol != null) {
+                        Text(
+                            "Protocol: $protocol",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (endpoint != null) {
+                        Text(
+                            "Server: $endpoint",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                    ) {
+                        Box(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+                            SelectionContainer {
+                                Text(
+                                    prettyJson,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { profileDetails = null }) { Text("Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Profile JSON", prettyJson))
+                    Toast.makeText(ctx, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                }) { Text("Copy JSON") }
+            }
+        )
+    }
     pendingProfileDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingProfileDelete = null },
             title = { Text("Remove profile?") },
-            text = { Text("${target.name} will be removed from $LOCAL_PROFILES_SUB_NAME.") },
+            text = { Text("${target.name} will be removed from ${target.subName}.") },
             confirmButton = {
                 TextButton(onClick = {
                     val explicitSelection = if (activeSub == target.subId) {

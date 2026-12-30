@@ -178,6 +178,24 @@ class DataTest {
     }
 
     @Test
+    fun profileEndpointLabelAndFormatProfileJsonHandleValidAndInvalidConfigs() {
+        assertEquals(
+            "example.com:443",
+            profileEndpointLabel("""{"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"example.com","port":443}]}}]}""")
+        )
+        assertEquals(
+            "1.2.3.4:8443",
+            profileEndpointLabel("""{"outbounds":[{"protocol":"trojan","settings":{"servers":[{"address":"1.2.3.4","port":8443}]}}]}""")
+        )
+        assertNull(
+            profileEndpointLabel("""{"outbounds":[{"protocol":"vless"},{"protocol":"vmess"}]}""")
+        )
+        assertEquals("not json", formatProfileJson("not json"))
+        val sample = """{"remarks":"Test","outbounds":[{"protocol":"vless"}]}"""
+        assertEquals(org.json.JSONObject(sample).toString(2), formatProfileJson(sample))
+    }
+
+    @Test
     fun buildPingConfigSupportsOutboundsAndLegacyOutbound() {
         val arrayCfg = """{"remarks":"A","outbounds":[{"protocol":"vless"}]}"""
         val arrayOut = JSONObject(XrayPinger.buildPingConfig(arrayCfg))
