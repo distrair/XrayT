@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +29,6 @@ import kotlinx.coroutines.sync.withLock
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -43,7 +41,6 @@ fun main() = application {
     }
 }
 
-private enum class Operation { Ping, Refresh, Other }
 private enum class Page { Profiles, Settings, Apps }
 
 @Composable
@@ -61,10 +58,7 @@ internal fun Desktop(initial: Preferences? = null) {
         Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Gtk/EnableAnimations") == 0
     }
     var pending by remember { mutableStateOf<ConnectionState?>(null) }
-    var operation by remember { mutableStateOf<Operation?>(null) }
-    val busy = operation != null
-    var adding by remember { mutableStateOf(false) }
-    var pings by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
+    var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val lock = remember { Mutex() }
     val sub = prefs.sub
@@ -84,15 +78,15 @@ internal fun Desktop(initial: Preferences? = null) {
             delay(1500)
         }
     }
-    fun task(kind: Operation = Operation.Other, block: suspend () -> Unit) {
-        if (operation != null) return
-        operation = kind
+    fun task(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
         message = ""
         scope.launch {
             try { block() }
             catch (e: Exception) { message = e.message ?: "Operation failed" }
             catch (e: LinkageError) { message = "Cannot load libXray. Rebuild the Linux distribution." }
-            finally { operation = null }
+            finally { busy = false }
         }
     }
     fun control(action: String) = task {
@@ -105,22 +99,13 @@ internal fun Desktop(initial: Preferences? = null) {
         try { send(action) } finally { pending = null }
         if (action != "connect" && status.error != previous) message = status.error
     }
-    fun update(item: Subscription) = task(if (item.id == sub?.id) Operation.Refresh else Operation.Other) {
-        val configs = withContext(Dispatchers.IO) { Fetcher.fetch(item) }
-        require(configs.isNotEmpty()) { "Subscription returned no profiles" }
-        val next = item.copy(configs = configs, updatedAt = System.currentTimeMillis())
-        if (prefs.subs.any { it.id == item.id })
-            save(prefs.replace(prefs.subs.map { if (it.id == item.id) next else it }))
-        else save(prefs.copy(subs = prefs.subs + next, id = next.id, index = 0))
-    }
-
     MaterialExpressiveTheme(typography = remember { desktopTypography() }, colorScheme = if (prefs.dark) darkColorScheme(
         background = Color(0xff141218), surface = Color(0xff141218),
         primary = Color(0xffd0bcff), onPrimary = Color(0xff381e72)
     ) else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column {
-                if (operation == Operation.Other && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (message.isNotBlank()) Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(message, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     TextButton({ message = "" }) { Text("Dismiss") }
@@ -173,17 +158,30 @@ internal fun Desktop(initial: Preferences? = null) {
                         GeoFiles(status, !busy && available, ::control)
                     }
                     VerticalDivider()
-                    Column(Modifier.weight(1f).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (page != Page.Profiles) TextButton({ page = Page.Profiles }) { Text("← Back") }
-                            Text(when(page) {
-                                Page.Profiles -> "Your profiles"
-                                Page.Settings -> "Settings"
-                                Page.Apps -> "App routing"
-                            }, style = MaterialTheme.typography.headlineSmall)
+                    if (page == Page.Profiles) {
+                        Box(Modifier.weight(1f)) {
+                            ProfilesPane(
+                                subs = prefs.subs,
+                                save = { updated, selected ->
+                                    val id = selected.first ?: sub?.id?.takeIf { old -> updated.any { it.id == old } }
+                                    save(prefs.copy(subs = updated, id = id, index = selected.second))
+                                },
+                                selection = sub?.id to prefs.index,
+                                select = { id, index -> save(prefs.copy(id = id, index = index)) },
+                                wide = false,
+                                allowBulkPaste = true,
+                                vpnRunning = pending != null || status.state in listOf("Connected", "Connecting"),
+                                notify = { message = it }
+                            )
                         }
-                        when (page) {
-                            Page.Settings -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    } else Column(Modifier.weight(1f).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton({ page = Page.Profiles }) { Text("← Back") }
+                            Text(if (page == Page.Settings) "Settings" else "App routing",
+                                style = MaterialTheme.typography.headlineSmall)
+                        }
+                        if (page == Page.Settings) {
+                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 val auto = status.startup.isNotBlank()
                                 Toggle("Connect on system startup", auto, !busy && status.state != "Service unavailable" && (auto || prefs.raw != null)) {
                                     control(if (it) "enable" else "disable")
@@ -203,30 +201,9 @@ internal fun Desktop(initial: Preferences? = null) {
                                 Text("Closing XrayT leaves an active VPN connected.")
                                 Text("DNS uses Cloudflare via Xray. Startup settings take effect on service restart.")
                             }
-                            Page.Apps -> Apps(prefs, ::save)
-                            Page.Profiles -> Profiles(prefs, operation, adding, pings, ::save, { adding = true }, {
-                                if (sub != null) update(sub)
-                            }, {
-                                if (sub != null) task(Operation.Ping) {
-                                    val results = withContext(Dispatchers.IO) { XrayPinger.ping(sub.configs) }
-                                    pings = sub.configs.zip(results.map { it.delayMs?.let { ms -> "$ms ms" } ?: "Failed" }).toMap()
-                                }
-                            })
-                        }
+                        } else Apps(prefs, ::save)
                     }
                 }
-            }
-        }
-        if (adding) Import({ adding = false }) { input, name ->
-            adding = false
-            if (input.startsWith("https://") || input.startsWith("http://"))
-                update(Subscription(url = input, name = name.ifBlank { runCatching { java.net.URI.create(input).host }.getOrNull() ?: "Subscription" }))
-            else task {
-                val configs = withContext(Dispatchers.IO) { Fetcher.parse(input) }
-                require(configs.isNotEmpty() && configs.all(::hasConnectionData)) { "No usable proxy profiles" }
-                val next = addLocalProfiles(prefs.subs, configs)
-                save(prefs.copy(subs = next, id = next.first(::isLocalProfilesSub).id,
-                    index = next.first(::isLocalProfilesSub).configs.size - configs.size))
             }
         }
     }
@@ -302,146 +279,6 @@ private fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, cha
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Switch(checked, change, enabled = enabled)
-    }
-}
-
-@Composable
-private fun Import(close: () -> Unit, submit: (String,String) -> Unit) {
-    var input by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = close, title = { Text("Add profiles") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(),
-                label = { Text("Subscription URL, share links or JSON") }, minLines = 4, maxLines = 8)
-            OutlinedTextField(name, { name = it }, label = { Text("Subscription name (optional)") }, singleLine = true)
-            TextButton({
-                val picker = FileDialog(null as Frame?, "Open profiles")
-                picker.isVisible = true
-                picker.files.firstOrNull()?.let { file ->
-                    input = runCatching { require(file.length() <= Fetcher.MAX_BODY_BYTES); file.readText() }.getOrDefault("")
-                }
-                picker.dispose()
-            }) { Text("Open file…") }
-        }
-    }, confirmButton = { Button({ submit(input.trim(), name.trim()) }, enabled = input.isNotBlank()) { Text("Add") } },
-        dismissButton = { TextButton(close) { Text("Cancel") } })
-}
-
-@Composable
-private fun Profiles(prefs: Preferences, operation: Operation?, adding: Boolean, pings: Map<String,String>,
-                     save: (Preferences) -> Unit, add: () -> Unit, update: () -> Unit, ping: () -> Unit) {
-    val busy = operation != null
-    val sub = prefs.sub
-    var menu by remember { mutableStateOf(false) }
-    var share by remember { mutableStateOf<String?>(null) }
-    share?.let { raw ->
-        val text = remember(raw) { runCatching { Fetcher.convertXrayJsonToShareLink(raw) }.getOrNull() ?: raw }
-        val qr = remember(text) { runCatching { QrCode.encode(text) }.getOrNull() }
-        AlertDialog(onDismissRequest = { share = null }, title = { Label(profileTitle(raw)) }, text = {
-            if (qr == null) Text("This profile is too large for a QR code.")
-            else Canvas(Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White)) {
-                val step = (size.width / (qr.size + 8)).toInt().toFloat()
-                val pad = ((size.width - qr.size * step) / 2).toInt().toFloat()
-                for (y in 0 until qr.size) for (x in 0 until qr.size) {
-                    if (qr[x,y]) drawRect(Color.Black, Offset(pad+x*step, pad+y*step), Size(step,step))
-                }
-            }
-        }, confirmButton = { TextButton({
-            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
-            share = null
-        }) { Text(if (text == raw) "Copy JSON" else "Copy link") } },
-            dismissButton = { TextButton({ share = null }) { Text("Close") } })
-    }
-    var remove by remember { mutableStateOf(false) }
-    if (remove && sub != null) AlertDialog(onDismissRequest = { remove = false },
-        title = { Text("Remove " + sub.name + " and all its profiles?") },
-        confirmButton = { TextButton({
-            remove = false
-            save(prefs.replace(prefs.subs - sub))
-        }) { Text("Remove") } }, dismissButton = { TextButton({ remove = false }) { Text("Cancel") } })
-    if (sub != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.weight(1f)) {
-            TextButton({ menu = true }) { Label(sub.name + " ▾") }
-            DropdownMenu(menu, { menu = false }) {
-                prefs.subs.forEach { item ->
-                    DropdownMenuItem({ Label(item.name) }, {
-                        save(prefs.copy(id = item.id, index = 0))
-                        menu = false
-                    })
-                }
-                HorizontalDivider()
-                DropdownMenuItem({ Text("Remove group…") }, { menu = false; remove = true }, enabled = !busy)
-            }
-        }
-        OutlinedButton(ping, enabled = !busy) {
-            if (operation == Operation.Ping) LoadingIndicator(Modifier.size(16.dp)) else Text("Ping all")
-        }
-        if (!isLocalProfilesSub(sub)) OutlinedButton(update, enabled = !busy) {
-            if (operation == Operation.Refresh) LoadingIndicator(Modifier.size(16.dp)) else Text("Update")
-        }
-    }
-    Box(Modifier.fillMaxSize()) {
-        if (sub == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Add your first profile", style = MaterialTheme.typography.titleLarge)
-            Text("Import a subscription, share link or JSON file.")
-            Button(add, Modifier.padding(16.dp), enabled = !busy) { Text("Add profiles") }
-        } else {
-            val scroll = key(sub.id) { androidx.compose.foundation.lazy.rememberLazyListState() }
-            LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp), state = scroll,
-                contentPadding = PaddingValues(bottom = 78.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                itemsIndexed(sub.configs) { i, raw ->
-                    var options by remember(raw) { mutableStateOf(false) }
-                    val selected = prefs.index == i
-                    SegmentedListItem(
-                        selected = selected,
-                        onClick = { save(prefs.copy(id = sub.id, index = i)) },
-                        shapes = ListItemDefaults.segmentedShapes(index = i, count = sub.configs.size),
-                        leadingContent = { RadioButton(selected, null) },
-                        supportingContent = { Label(profileProtocolLabel(raw).orEmpty()) },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Label(pings[raw].orEmpty())
-                                Box {
-                                    IconButton({ options = true }) { Text("⋮", fontSize = 22.sp) }
-                                    DropdownMenu(options, { options = false }) {
-                                        DropdownMenuItem({ Text("Share profile…") }, { options = false; share = raw })
-                                        DropdownMenuItem({ Text("Copy JSON") }, {
-                                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(raw), null)
-                                            options = false
-                                        })
-                                        DropdownMenuItem({ Text("Remove profile") }, {
-                                            options = false
-                                            save(prefs.replace(removeProfile(prefs.subs, sub.id, i)))
-                                        }, enabled = !busy)
-                                    }
-                                }
-                            }
-                        }
-                    ) {
-                        Label(profileTitle(raw))
-                    }
-                }
-            }
-            VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
-            Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                ToggleFloatingActionButton(
-                    checked = adding,
-                    onCheckedChange = { if (!busy && it) add() },
-                    modifier = Modifier.semantics { contentDescription = "Add profiles" }
-                ) {
-                    val tint = LocalContentColor.current
-                    val angle = if (checkedProgress > .5f) 45f else 0f
-                    Canvas(Modifier.animateIcon(checkedProgress = { checkedProgress })) {
-                        rotate(angle) {
-                            val radius = size.minDimension * .34f
-                            val stroke = size.minDimension / 12
-                            drawLine(tint, center - Offset(radius, 0f), center + Offset(radius, 0f), stroke)
-                            drawLine(tint, center - Offset(0f, radius), center + Offset(0f, radius), stroke)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

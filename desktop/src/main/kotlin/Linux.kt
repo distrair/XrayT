@@ -27,6 +27,15 @@ internal fun launchAtLogin(enable: Boolean) {
     } else Files.deleteIfExists(autostart.toPath())
 }
 
+internal fun writePrivateJson(file: File, json: String) {
+    val dir = file.parentFile.toPath()
+    val tmp = Files.createTempFile(dir, "profiles", ".tmp")
+    try {
+        Files.writeString(tmp, json)
+        Files.move(tmp, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+    } finally { Files.deleteIfExists(tmp) }
+}
+
 data class Preferences(
     val subs: List<Subscription> = emptyList(),
     val id: String? = null,
@@ -37,12 +46,6 @@ data class Preferences(
 ) {
     val sub get() = subs.find { it.id == id } ?: subs.firstOrNull()
     val raw get() = sub?.configs?.getOrNull(index)
-
-    fun replace(updated: List<Subscription>): Preferences {
-        val (selected, position) = reconcileActiveSelection(subs, updated, sub?.id, index)
-        return copy(subs = updated, id = selected ?: sub?.id?.takeIf { old -> updated.any { it.id == old } }
-            ?: updated.firstOrNull()?.id, index = position)
-    }
 
     fun profile(): JSONObject {
         val source = checkNotNull(raw)
@@ -61,11 +64,7 @@ data class Preferences(
             .put("id", id).put("index", index).put("apps", JSONArray(apps)).put("mode", mode.name).put("dark", dark)
         val dir = file.parentFile.toPath()
         Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-        val tmp = Files.createTempFile(dir, "profiles", ".tmp")
-        try {
-            Files.writeString(tmp, json.toString())
-            Files.move(tmp, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-        } finally { Files.deleteIfExists(tmp) }
+        writePrivateJson(file, json.toString())
     }
 
     companion object {

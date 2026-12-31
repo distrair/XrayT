@@ -1,12 +1,5 @@
 package app.xrayt
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -46,7 +39,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,11 +69,11 @@ private fun formatUpdatedAgo(updatedAt: Long, now: Long = System.currentTimeMill
     }
 }
 
-private fun copyToClipboard(ctx: Context, label: String, text: String) {
-    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(ctx, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-}
+internal class ProfileActions(
+    val open: () -> Unit,
+    val export: (String, String) -> Unit,
+    val copy: (String, String) -> Unit
+)
 
 private fun sanitizeJsonFilename(name: String): String {
     val clean = name.trim().replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_')
@@ -122,12 +114,15 @@ private fun QrCodeBox(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-fun SubsTab(
+internal fun ProfilesPane(
     subs: List<Subscription>,
-    save: (List<Subscription>) -> Unit,
+    save: (List<Subscription>, Pair<String?, Int>) -> Unit,
     selection: Pair<String?, Int>,
     select: (String?, Int) -> Unit,
-    wide: Boolean
+    wide: Boolean,
+    vpnRunning: Boolean,
+    allowBulkPaste: Boolean = false,
+    notify: (String) -> Unit
 ) {
     var edit by remember { mutableStateOf<Subscription?>(null) }
     var pendingDelete by remember { mutableStateOf<Subscription?>(null) }
@@ -135,7 +130,6 @@ fun SubsTab(
     var profileDetails by remember { mutableStateOf<ProfileDetailsTarget?>(null) }
     var shareSubTarget by remember { mutableStateOf<ShareSubTarget?>(null) }
     var shareProfileTarget by remember { mutableStateOf<ShareProfileTarget?>(null) }
-    var pendingJsonExport by remember { mutableStateOf<String?>(null) }
     var importUriDialog by rememberSaveable { mutableStateOf(false) }
     var importUriText by rememberSaveable { mutableStateOf("") }
     var addMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -143,59 +137,43 @@ fun SubsTab(
     var busy by remember { mutableStateOf<String?>(null) }
     var pingingSub by remember { mutableStateOf<String?>(null) }
     var pingResults by remember { mutableStateOf<Map<String, List<ProfilePing>>>(emptyMap()) }
-    val vpnRunning by XrayVpnService.running.collectAsState()
     val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
+    val latestSubs by rememberUpdatedState(subs)
+    val latestSelection by rememberUpdatedState(selection)
+    val latestSave by rememberUpdatedState(save)
     fun saveAndReconcile(
         newSubs: List<Subscription>,
         explicitSelection: Pair<String?, Int>? = null
     ) {
-        val (nextSub, nextIdx) = explicitSelection ?: reconcileActiveSelection(subs, newSubs, activeSub, activeIdx)
-        if (nextSub != activeSub || nextIdx != activeIdx) {
-            select(nextSub, nextIdx)
-        }
-        save(newSubs)
+        val (id, index) = latestSelection
+        latestSave(newSubs, explicitSelection ?: reconcileActiveSelection(latestSubs, newSubs, id, index))
     }
-    val jsonExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val jsonToWrite = pendingJsonExport
-        pendingJsonExport = null
-        if (uri != null && jsonToWrite != null) {
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        ctx.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)
-                            ?.use { it.write(jsonToWrite) }
-                            ?: error("Could not write to the selected file")
+    fun importProfiles(body: String, fromPaste: Boolean) {
+        scope.launch {
+            try {
+                val singleUri = fromPaste && !allowBulkPaste
+                val configs = withContext(Dispatchers.IO) {
+                    if (singleUri) {
+                        check(body.contains("://") && !body.contains(Regex("\\s"))) {
+                            "Enter one Xray-compatible URI"
+                        }
                     }
-                    Toast.makeText(ctx, "Exported profile JSON", Toast.LENGTH_SHORT).show()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Toast.makeText(ctx, e.message ?: "Could not export JSON file", Toast.LENGTH_LONG).show()
+                    val parsed = Fetcher.parse(body)
+                    if (singleUri) check(parsed.size == 1) { "URI must contain exactly one supported profile" }
+                    check(parsed.any(::hasConnectionData)) { "No supported profiles found" }
+                    parsed
                 }
+                saveAndReconcile(addLocalProfiles(latestSubs, configs))
+                if (fromPaste) importUriDialog = false
+                notify(if (singleUri) "URI imported" else "Imported ${configs.size} profile(s)")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notify(e.message ?: "Could not import profiles")
             }
         }
     }
-    val jsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    val body = withContext(Dispatchers.IO) {
-                        ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
-                            ?.use { it.readText() } ?: error("Could not read the selected file")
-                    }
-                    val configs = withContext(Dispatchers.IO) { Fetcher.parse(body) }
-                    check(configs.isNotEmpty()) { "No supported profiles found" }
-                    saveAndReconcile(addLocalProfiles(subs, configs))
-                    Toast.makeText(ctx, "Imported ${configs.size} profile(s)", Toast.LENGTH_SHORT).show()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Toast.makeText(ctx, e.message ?: "Could not import JSON file", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
+    val actions = rememberProfileActions(notify) { body -> importProfiles(body, fromPaste = false) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       Box(Modifier.widthIn(max = 840.dp).fillMaxHeight().fillMaxWidth()) {
@@ -271,7 +249,6 @@ fun SubsTab(
                 var draggingSubId by remember { mutableStateOf<String?>(null) }
                 var dragOffsetX by remember { mutableFloatStateOf(0f) }
                 val tabBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
-                val latestSubs by rememberUpdatedState(subs)
                 val tabsContent: @Composable () -> Unit = {
                     subs.forEachIndexed { index, s ->
                         key(s.id) {
@@ -433,7 +410,7 @@ fun SubsTab(
                             OutlinedButton(
                                 onClick = {
                                     if (vpnRunning) {
-                                        Toast.makeText(ctx, "Disconnect to ping profiles", Toast.LENGTH_SHORT).show()
+                                        notify("Disconnect to ping profiles")
                                         return@OutlinedButton
                                     }
                                     scope.launch {
@@ -444,7 +421,7 @@ fun SubsTab(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            Toast.makeText(ctx, e.message ?: "Ping failed", Toast.LENGTH_LONG).show()
+                                            notify(e.message ?: "Ping failed")
                                         } finally {
                                             pingingSub = null
                                         }
@@ -476,16 +453,17 @@ fun SubsTab(
                                             try {
                                                 val c = withContext(Dispatchers.IO) { Fetcher.fetch(s) }
                                                 val now = System.currentTimeMillis()
-                                                saveAndReconcile(subs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = now) else it })
+                                                if (s !in latestSubs) return@launch
+                                                saveAndReconcile(latestSubs.map { if (it.id == s.id) it.copy(configs = c, updatedAt = now) else it })
                                                 if (c == s.configs) {
-                                                    Toast.makeText(ctx, "Up to date", Toast.LENGTH_SHORT).show()
+                                                    notify("Up to date")
                                                 } else {
                                                     pingResults = pingResults - s.id
                                                 }
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
-                                                Toast.makeText(ctx, e.message ?: "Update failed", Toast.LENGTH_LONG).show()
+                                                notify(e.message ?: "Update failed")
                                             } finally {
                                                 busy = null
                                             }
@@ -696,7 +674,7 @@ fun SubsTab(
                 }
             }
         }
-        BackHandler(addMenuExpanded) { addMenuExpanded = false }
+        ProfileMenuBackHandler(addMenuExpanded) { addMenuExpanded = false }
         FloatingActionButtonMenu(
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
             expanded = addMenuExpanded,
@@ -749,7 +727,7 @@ fun SubsTab(
                 text = { Text("Import Xray URI") }
             )
             FloatingActionButtonMenuItem(
-                onClick = { addMenuExpanded = false; jsonPicker.launch(arrayOf("*/*")) },
+                onClick = { addMenuExpanded = false; actions.open() },
                 icon = { Icon(Icons.Filled.FolderOpen, contentDescription = null) },
                 text = { Text("Import JSON file") }
             )
@@ -771,11 +749,14 @@ fun SubsTab(
                     OutlinedTextField(
                         value = importUriText,
                         onValueChange = { importUriText = it },
-                        label = { Text("URI") },
+                        label = { Text(if (allowBulkPaste) "URI or JSON" else "URI") },
                         placeholder = { Text("vless://…") },
-                        supportingText = { Text("Enter one Xray-compatible URI") },
+                        supportingText = {
+                            Text(if (allowBulkPaste) "Paste Xray JSON or one URI per line" else "Enter one Xray-compatible URI")
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = !allowBulkPaste,
+                        maxLines = if (allowBulkPaste) 5 else 1
                     )
                 }
             },
@@ -783,25 +764,7 @@ fun SubsTab(
                 TextButton(
                     enabled = importUriText.isNotBlank(),
                     onClick = {
-                        val value = importUriText.trim()
-                        scope.launch {
-                            try {
-                                check(value.contains("://") && !value.contains(Regex("\\s"))) {
-                                    "Enter one Xray-compatible URI"
-                                }
-                                val config = withContext(Dispatchers.IO) {
-                                    Fetcher.parse(value).singleOrNull()
-                                        ?: error("URI must contain exactly one supported profile")
-                                }
-                                saveAndReconcile(addLocalProfiles(subs, listOf(config)))
-                                importUriDialog = false
-                                Toast.makeText(ctx, "URI imported", Toast.LENGTH_SHORT).show()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Toast.makeText(ctx, e.message ?: "Could not import URI", Toast.LENGTH_LONG).show()
-                            }
-                        }
+                        importProfiles(importUriText.trim(), fromPaste = true)
                     }
                 ) { Text("Import") }
             },
@@ -876,7 +839,7 @@ fun SubsTab(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    copyToClipboard(ctx, "Profile JSON", prettyJson)
+                    actions.copy("Profile JSON", prettyJson)
                 }) { Text("Copy JSON") }
             }
         )
@@ -906,7 +869,7 @@ fun SubsTab(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    copyToClipboard(ctx, "Subscription URL", target.url)
+                    actions.copy("Subscription URL", target.url)
                 }) { Text("Copy URL") }
             }
         )
@@ -936,14 +899,13 @@ fun SubsTab(
                     ) {
                         if (target.uri != null) {
                             FilledTonalButton(onClick = {
-                                copyToClipboard(ctx, "Profile URI", target.uri)
+                                actions.copy("Profile URI", target.uri)
                             }) {
                                 Text("Copy URI")
                             }
                         }
                         OutlinedButton(onClick = {
-                            pendingJsonExport = formatProfileJson(target.rawConfig)
-                            jsonExporter.launch(sanitizeJsonFilename(target.name))
+                            actions.export(sanitizeJsonFilename(target.name), formatProfileJson(target.rawConfig))
                         }) {
                             Text("Export JSON")
                         }
