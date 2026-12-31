@@ -6,11 +6,12 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
-import java.awt.FileDialog
-import java.awt.Frame
+import java.awt.KeyboardFocusManager
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import javax.swing.JFileChooser
+import javax.swing.JOptionPane
 
 @Composable
 internal fun ProfileMenuBackHandler(enabled: Boolean, dismiss: () -> Unit) {
@@ -21,19 +22,31 @@ internal fun ProfileMenuBackHandler(enabled: Boolean, dismiss: () -> Unit) {
     )
 }
 
-// A modal AWT dialog pumps events. Post it to a new Swing event so Compose
-// finishes dispatching the click before the nested event loop starts.
+// Keep the Linux picker off AWT's native GTK FileDialog path. Dispatch a
+// fresh Swing event so Compose finishes the button release before showing it.
 internal suspend fun chooseFile(title: String, saveAs: String? = null): File? =
     withContext(Dispatchers.Swing) {
-        val mode = if (saveAs == null) FileDialog.LOAD else FileDialog.SAVE
-        val picker = FileDialog(null as Frame?, title, mode)
-        try {
-            if (saveAs != null) picker.file = saveAs
-            picker.isVisible = true
-            picker.files.firstOrNull()
-        } finally {
-            picker.dispose()
+        val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+        val picker = object : JFileChooser() {
+            override fun approveSelection() {
+                if (dialogType == SAVE_DIALOG && selectedFile?.isFile == true) {
+                    val choice = JOptionPane.showConfirmDialog(
+                        this, "Replace the existing file?", "Export JSON",
+                        JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE
+                    )
+                    if (choice != JOptionPane.YES_OPTION) return
+                }
+                super.approveSelection()
+            }
         }
+        picker.dialogTitle = title
+        val result = if (saveAs == null) {
+            picker.showOpenDialog(owner)
+        } else {
+            picker.selectedFile = File(picker.currentDirectory, saveAs)
+            picker.showSaveDialog(owner)
+        }
+        if (result == JFileChooser.APPROVE_OPTION) picker.selectedFile else null
     }
 
 internal fun readProfileFile(file: File): String {
