@@ -3,7 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
     application
 }
-repositories { mavenCentral(); google() }
+repositories {
+    mavenCentral()
+    // A missing artifact allows fallback. A blocked host or a timeout can
+    // stop Gradle before it tries another repository, so allow skipping Google.
+    if (!providers.gradleProperty("androidxMirrorOnly").isPresent) google()
+    maven("https://maven.aliyun.com/repository/google") {
+        content { includeGroupByRegex("androidx\\..*") }
+    }
+}
 kotlin {
     jvmToolchain(17)
     sourceSets.main {

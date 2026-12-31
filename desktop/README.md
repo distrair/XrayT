@@ -13,6 +13,16 @@ desktop/build/install/xrayt/bin/xrayt
 
 The standalone Gradle project uses the repository wrapper without loading the Android plugin. The build downloads the pinned libXray archive for the host CPU, checks its SHA-256, runs tests and writes `desktop/build/xrayt-linux-{x64,arm64}.tar.gz`. Only x64 has been built locally. The package needs Java 17 and a graphical session. Before service installation you can manage profiles, use QR codes and ping servers.
 
+### AndroidX download errors
+
+Compose Desktop uses AndroidX libraries even on Linux. Gradle can fall back to Aliyun's Google Maven mirror for `androidx.*` modules. If `dl.google.com` is blocked or Gradle cached a missing dependency, skip Google Maven and refresh the dependency cache for this build.
+
+```sh
+./scripts/build-linux.sh -PandroidxMirrorOnly --refresh-dependencies
+```
+
+Maven Central remains enabled. The mirror setting applies only to the standalone desktop build.
+
 ## Connect
 
 Use a systemd host with /dev/net/tun, systemd-resolved managing system DNS, /usr/bin/resolvectl, polkit, and Xray-core at /usr/bin/xray. Use Xray 26.12.22, the version used for config checks. The controller downloads its own Geo files. You can leave any distribution-provided copies installed.
