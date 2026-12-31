@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
@@ -24,6 +26,20 @@ internal data class GeoFilesState(
     val error: String = "",
     val enabled: Boolean = true
 )
+
+// The middle block includes the status below the circle and equal padding
+// above and below. Keep the status clear of the footer on short screens.
+private class CenterConnectionButton(val diameter: Dp, val gap: Dp) : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        val (header, controls, footer) = sizes
+        val footerTop = totalSize - footer
+        val center = (header + footerTop) / 2
+        val top = center - diameter.roundToPx() / 2 - gap.roundToPx()
+        outPositions[0] = 0
+        outPositions[1] = top.coerceAtMost(footerTop - controls).coerceAtLeast(header)
+        outPositions[2] = footerTop
+    }
+}
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -46,11 +62,13 @@ internal fun ConnectionPane(
         val compact = maxHeight < 680.dp
         val height = maxHeight
         val gap = if (compact) 10.dp else 16.dp
+        val sidePadding = 20.dp
+        val diameter = (maxWidth - sidePadding * 2).coerceIn(0.dp, if (compact) 240.dp else 256.dp)
         Column(
             Modifier.widthIn(max = 640.dp).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).heightIn(min = height)
-                .padding(horizontal = 20.dp, vertical = gap),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = sidePadding, vertical = gap),
+            verticalArrangement = CenterConnectionButton(diameter, gap)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -72,8 +90,7 @@ internal fun ConnectionPane(
                 ConnectionControls(
                     state = state,
                     reducedMotion = reducedMotion,
-                    buttonModifier = Modifier.widthIn(max = if (compact) 240.dp else 256.dp)
-                        .fillMaxWidth().aspectRatio(1f),
+                    buttonModifier = Modifier.size(diameter),
                     spacing = if (compact) 12.dp else 20.dp,
                     enabled = enabled && !state.busy,
                     statusText = statusText,

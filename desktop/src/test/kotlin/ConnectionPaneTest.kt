@@ -5,6 +5,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
@@ -91,12 +92,13 @@ class ConnectionPaneTest {
 
     @Test fun phonePane() {
         var opened = false
+        val status = mutableStateOf("Disconnected")
         val scene = ImageComposeScene(360, 720) {
             MaterialTheme {
                 Surface {
                     ConnectionPane(
                         title = "Amsterdam", subtitle = "Europe",
-                        state = ConnectionState.Disconnected, reducedMotion = true,
+                        state = ConnectionState.Disconnected, reducedMotion = true, statusText = status.value,
                         error = null, geo = GeoFilesState(true, 0, false),
                         openSettings = { opened = true }, openApps = null,
                         onGeoUpdate = {}, onGeoAuto = {}, onToggle = {}
@@ -108,6 +110,14 @@ class ConnectionPaneTest {
             scene.render(0L).use { File("build/preview-phone.png").writeBytes(it.encodeToData()!!.bytes) }
             assertFalse(scene.nodes().any { it.hasText("App routing") })
             assertTrue(scene.nodes().any { it.hasText("Auto-update daily") })
+            val circle = scene.nodes().single { it.hasText("Connect") }.boundsInRoot
+            status.value = "Disconnected\nSecond line"
+            scene.render(16_000_000L).close()
+            scene.render(32_000_000L).close()
+            val label = scene.nodes().single { it.hasText(status.value) }.boundsInRoot
+            assertEquals(circle, scene.nodes().single { it.hasText("Connect") }.boundsInRoot)
+            assertTrue(label.top > circle.bottom)
+            assertTrue(label.bottom < scene.nodes().single { it.hasText("Geo files") }.boundsInRoot.top)
             scene.openSettings()
             assertTrue(opened)
         } finally { scene.close() }
