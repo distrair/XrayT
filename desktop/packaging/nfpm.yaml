@@ -1,0 +1,47 @@
+name: xrayt
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: ${PACKAGE_VERSION}
+release: 1
+maintainer: distrair <distrair@users.noreply.github.com>
+homepage: https://github.com/distrair/XrayT
+description: |
+  XrayT graphical VPN client and systemd controller for Xray-core.
+  Install /usr/bin/xray and configure systemd-resolved, then run
+  sudo /opt/xrayt/install.sh from the desktop account that will control the VPN.
+license: LicenseRef-XrayT
+overrides:
+  deb:
+    depends: [java17-runtime, systemd, systemd-resolved, polkitd, bash]
+  rpm:
+    depends: [java >= 17, systemd, polkit, bash]
+  archlinux:
+    depends: [java-runtime>=17, systemd, polkit, bash]
+scripts:
+  preremove: ../../../packaging/preremove.sh
+  postinstall: ../../../packaging/postinstall.sh
+contents:
+  - src: bin/xrayt
+    dst: /opt/xrayt/bin/xrayt
+  - src: lib/*
+    dst: /opt/xrayt/lib/
+  - src: xrayt-service
+    dst: /opt/xrayt/xrayt-service
+  - src: resolvectl
+    dst: /opt/xrayt/libexec/resolvectl
+  - src: ic_launcher.png
+    dst: /opt/xrayt/ic_launcher.png
+  - src: install.sh
+    dst: /opt/xrayt/install.sh
+  - src: xrayt.socket
+    dst: /opt/xrayt/xrayt.socket
+  - src: app-routing.conf
+    dst: /opt/xrayt/app-routing.conf
+  - src: README.md
+    dst: /opt/xrayt/README.md
+  - src: xrayt.service
+    dst: /usr/lib/systemd/system/xrayt.service
+  - src: 49-xrayt-resolved.rules
+    dst: /usr/share/polkit-1/rules.d/49-xrayt-resolved.rules
+  - src: xrayt.desktop
+    dst: /usr/share/applications/xrayt.desktop

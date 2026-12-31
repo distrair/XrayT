@@ -1,4 +1,4 @@
-name: Build & Release APK
+name: Build & Release Android and Linux
 
 on:
   push:
@@ -17,16 +17,11 @@ permissions:
   attestations: write
 
 jobs:
-  build:
+  version:
     runs-on: ubuntu-latest
-
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
       - name: Compute App Version
         id: version
         env:
@@ -46,6 +41,19 @@ jobs:
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
           echo "Building with Version Name: ${TAG}, Version Code: ${GITHUB_RUN_NUMBER}"
 
+  linux:
+    needs: version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux.yml
+    with:
+      tag_name: ${{ needs.version.outputs.tag }}
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -108,13 +116,13 @@ jobs:
 
       - name: Run Unit Tests
         env:
-          APP_VERSION_NAME: ${{ steps.version.outputs.tag }}
+          APP_VERSION_NAME: ${{ needs.version.outputs.tag }}
           APP_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew testDebugUnitTest -PappVersionCode="$APP_VERSION_CODE" -PappVersionName="$APP_VERSION_NAME"
 
       - name: Build Release APK
         env:
-          APP_VERSION_NAME: ${{ steps.version.outputs.tag }}
+          APP_VERSION_NAME: ${{ needs.version.outputs.tag }}
           APP_VERSION_CODE: ${{ github.run_number }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -123,7 +131,7 @@ jobs:
 
       - name: Prepare APK for Release
         env:
-          APP_VERSION_NAME: ${{ steps.version.outputs.tag }}
+          APP_VERSION_NAME: ${{ needs.version.outputs.tag }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk "XrayT-${APP_VERSION_NAME}.apk"
           ls -lh XrayT-*.apk
@@ -131,22 +139,44 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: XrayT-${{ steps.version.outputs.tag }}
-          path: XrayT-${{ steps.version.outputs.tag }}.apk
+          name: XrayT-${{ needs.version.outputs.tag }}
+          path: XrayT-${{ needs.version.outputs.tag }}.apk
           retention-days: 14
 
       - name: Attest APK Build Provenance
         uses: actions/attest@v4
         with:
-          subject-path: XrayT-${{ steps.version.outputs.tag }}.apk
+          subject-path: XrayT-${{ needs.version.outputs.tag }}.apk
 
+  release:
+    needs: [version, build, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: XrayT-${{ needs.version.outputs.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: xrayt-linux-*
+          merge-multiple: true
+          path: linux
+      - name: Attest Linux build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: linux/*
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Release ${{ steps.version.outputs.tag }}
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: Release ${{ needs.version.outputs.tag }}
           files: |
-            XrayT-${{ steps.version.outputs.tag }}.apk
+            XrayT-${{ needs.version.outputs.tag }}.apk
+            linux/*.deb
+            linux/*.rpm
+            linux/*.pkg.tar.zst
+            linux/*.tar.gz
+          fail_on_unmatched_files: true
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           draft: false
           prerelease: false

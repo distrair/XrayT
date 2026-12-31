@@ -6,7 +6,13 @@ if [[ -f build.gradle.kts && -d build/install/xrayt ]]; then
     cd build/install/xrayt
 fi
 
-for file in bin/xrayt lib/xrayt.jar lib/libXray.so xrayt-service ic_launcher.png xrayt.desktop xrayt.service xrayt.socket app-routing.conf 49-xrayt-resolved.rules resolvectl; do
+files=(bin/xrayt lib/xrayt.jar lib/libXray.so xrayt-service ic_launcher.png xrayt.socket app-routing.conf)
+if [[ $PWD == /opt/xrayt ]]; then
+    files+=(libexec/resolvectl /usr/lib/systemd/system/xrayt.service /usr/share/applications/xrayt.desktop /usr/share/polkit-1/rules.d/49-xrayt-resolved.rules)
+else
+    files+=(xrayt.desktop xrayt.service 49-xrayt-resolved.rules resolvectl)
+fi
+for file in "${files[@]}"; do
     if [[ ! -s $file ]]; then
         echo "Incomplete XrayT package. Missing $PWD/$file" >&2
         echo "Run ./scripts/build-linux.sh from the repository root, or extract the entire Linux archive." >&2
@@ -33,16 +39,18 @@ if [[ -f $unit/xrayt.socket ]] && ! grep -Fxq "SocketUser=$uid" "$unit/xrayt.soc
     echo "Another account owns XrayT. Remove the old installation and startup profile first." >&2
     exit 1
 fi
-if [[ -f $unit/xrayt.service ]]; then systemctl stop xrayt.socket xrayt.service; fi
-install -d /opt/xrayt/{bin,lib}
-install -m755 bin/xrayt /opt/xrayt/bin/
-install -m644 lib/*.jar lib/libXray.so /opt/xrayt/lib/
-install -m755 xrayt-service /opt/xrayt/
-install -m644 ic_launcher.png /opt/xrayt/
-install -Dm755 resolvectl /opt/xrayt/libexec/resolvectl
-install -Dm644 49-xrayt-resolved.rules /etc/polkit-1/rules.d/49-xrayt-resolved.rules
-install -Dm644 xrayt.desktop /usr/share/applications/xrayt.desktop
-install -m644 xrayt.service "$unit/"
+if [[ -f $unit/xrayt.socket ]]; then systemctl stop xrayt.socket xrayt.service; fi
+if [[ $PWD != /opt/xrayt ]]; then
+    install -d /opt/xrayt/{bin,lib}
+    install -m755 bin/xrayt /opt/xrayt/bin/
+    install -m644 lib/*.jar lib/libXray.so /opt/xrayt/lib/
+    install -m755 xrayt-service /opt/xrayt/
+    install -m644 ic_launcher.png /opt/xrayt/
+    install -Dm755 resolvectl /opt/xrayt/libexec/resolvectl
+    install -Dm644 49-xrayt-resolved.rules /etc/polkit-1/rules.d/49-xrayt-resolved.rules
+    install -Dm644 xrayt.desktop /usr/share/applications/xrayt.desktop
+    install -m644 xrayt.service "$unit/"
+fi
 sed "s/@UID@/$uid/" xrayt.socket > "$unit/xrayt.socket"
 if [[ ${1:-} == --app-routing ]]; then
     install -Dm644 app-routing.conf "$unit/xrayt.service.d/app-routing.conf"
