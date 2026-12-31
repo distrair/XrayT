@@ -2,6 +2,9 @@ package app.xrayt
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
@@ -22,6 +25,39 @@ class ConnectionPaneTest {
             it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Settings") == true
         }
         assertTrue(gear.config[SemanticsActions.OnClick].action!!.invoke())
+    }
+
+    @Test fun bottomSnackbarsDoNotMoveThePane() = runBlocking {
+        val host = SnackbarHostState()
+        val scene = ImageComposeScene(740, 490) { Desktop(Preferences(), host) }
+        var time = 0L
+        fun render() {
+            repeat(20) {
+                time += 20_000_000L
+                scene.render(time).close()
+            }
+        }
+        try {
+            render()
+            val before = scene.nodes().single { it.hasText("Connect") }.boundsInRoot
+            val alerts = launch {
+                host.showSnackbar("Imported profile", withDismissAction = true)
+                host.showSnackbar("Up to date", withDismissAction = true)
+            }
+            kotlinx.coroutines.yield()
+            render()
+            val alert = scene.nodes().first { it.hasText("Imported profile") }
+            assertTrue(alert.boundsInRoot.top > 390f)
+            assertEquals(before, scene.nodes().single { it.hasText("Connect") }.boundsInRoot)
+            scene.render(time).use { File("build/preview-snackbar.png").writeBytes(it.encodeToData()!!.bytes) }
+            host.currentSnackbarData!!.dismiss()
+            kotlinx.coroutines.yield()
+            render()
+            assertTrue(scene.nodes().any { it.hasText("Up to date") })
+            host.currentSnackbarData!!.dismiss()
+            alerts.join()
+            assertNull(host.currentSnackbarData)
+        } finally { scene.close() }
     }
 
     @Test fun fullscreenDesktop() {

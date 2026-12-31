@@ -31,7 +31,10 @@ fun main() = application {
 private enum class Page { Profiles, Settings, Apps }
 
 @Composable
-internal fun Desktop(initial: Preferences? = null) {
+internal fun Desktop(
+    initial: Preferences? = null,
+    snackbars: SnackbarHostState = remember { SnackbarHostState() }
+) {
     val loaded = remember { runCatching { initial ?: Preferences.load() } }
     if (loaded.isFailure) {
         Text("Cannot read profiles.json. Restore the file before reopening XrayT.")
@@ -40,7 +43,6 @@ internal fun Desktop(initial: Preferences? = null) {
     var prefs by remember { mutableStateOf(loaded.getOrThrow()) }
     var status by remember { mutableStateOf(if (initial == null) Status() else Status("Disconnected", geoAuto = true)) }
     var page by remember { mutableStateOf(Page.Profiles) }
-    var message by remember { mutableStateOf("") }
     val reducedMotion = remember {
         Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Gtk/EnableAnimations") == 0
     }
@@ -52,14 +54,30 @@ internal fun Desktop(initial: Preferences? = null) {
     val active = status.activeProfile != null
     val header = connectionHeader(status.activeProfile, sub, prefs.index, "Choose a profile")
 
+    fun notify(message: String) {
+        if (message.isBlank()) return
+        scope.launch {
+            snackbars.showSnackbar(
+                message = message,
+                withDismissAction = true,
+                duration = if (message.length > 60) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+        }
+    }
+
     fun save(next: Preferences) {
         runCatching { next.save() }.onSuccess { prefs = next }
-            .onFailure { message = "Could not save your settings." }
+            .onFailure { notify("Could not save your settings.") }
     }
 
     suspend fun send(action: String) = lock.withLock {
         val profile = if (action == "connect" || action == "enable") prefs.profile() else null
-        status = withContext(Dispatchers.IO) { runCatching { command(action, profile) }.getOrDefault(Status()) }
+        val result = withContext(Dispatchers.IO) { runCatching { command(action, profile) }.getOrDefault(Status()) }
+        // Command failures share the service's error field with persistent tunnel errors.
+        status = if (action != "status" && action != "connect" && result.error.isNotBlank() && result.error != status.error) {
+            notify(result.error)
+            result.copy(error = status.error)
+        } else result
     }
     LaunchedEffect(Unit) {
         while (initial == null && isActive) {
@@ -70,35 +88,28 @@ internal fun Desktop(initial: Preferences? = null) {
     fun task(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        message = ""
         scope.launch {
             try { block() }
-            catch (e: Exception) { message = e.message ?: "Operation failed" }
-            catch (e: LinkageError) { message = "Cannot load libXray. Rebuild the Linux distribution." }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notify(e.message ?: "Operation failed") }
+            catch (e: LinkageError) { notify("Cannot load libXray. Rebuild the Linux distribution.") }
             finally { busy = false }
         }
     }
     fun control(action: String) = task {
-        val previous = status.error
         pending = when (action) {
             "connect" -> ConnectionState.Connecting
             "disconnect" -> ConnectionState.Disconnecting
             else -> null
         }
         try { send(action) } finally { pending = null }
-        if (action != "connect" && status.error != previous) message = status.error
     }
     MaterialExpressiveTheme(typography = remember { desktopTypography() }, colorScheme = if (prefs.dark) darkColorScheme(
         background = Color(0xff141218), surface = Color(0xff141218),
         primary = Color(0xffd0bcff), onPrimary = Color(0xff381e72)
     ) else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
-            Column {
-                if (busy && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (message.isNotBlank()) Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(message, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    TextButton({ message = "" }) { Text("Dismiss") }
-                }
+            Box(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth(.37f)) {
                         val available = status.state != "Service unavailable"
@@ -112,7 +123,7 @@ internal fun Desktop(initial: Preferences? = null) {
                             reducedMotion = reducedMotion,
                             enabled = !busy && available && (active || prefs.raw != null),
                             error = if (!available) "Install or start xrayt.service to connect."
-                                else status.error.takeUnless { it == message },
+                                else status.error,
                             geo = GeoFilesState(status.geoAuto, status.geoUpdated, status.geoUpdating,
                                 status.geoError, !busy && available),
                             openSettings = { page = Page.Settings },
@@ -136,7 +147,7 @@ internal fun Desktop(initial: Preferences? = null) {
                                 wide = false,
                                 allowBulkPaste = true,
                                 vpnRunning = pending != null || active,
-                                notify = { message = it }
+                                notify = ::notify
                             )
                         }
                     } else Column(Modifier.weight(1f).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -160,7 +171,7 @@ internal fun Desktop(initial: Preferences? = null) {
                                 var login by remember { mutableStateOf(launchesAtLogin()) }
                                 Toggle("Open XrayT at login", login, hasLauncher() || login) { enabled ->
                                     runCatching { launchAtLogin(enabled) }.onSuccess { login = enabled }
-                                        .onFailure { message = "Could not change the login launcher." }
+                                        .onFailure { notify("Could not change the login launcher.") }
                                 }
                                 Toggle("Dark theme", prefs.dark) { save(prefs.copy(dark = it)) }
                                 Text("Closing XrayT leaves an active VPN connected.")
@@ -169,6 +180,11 @@ internal fun Desktop(initial: Preferences? = null) {
                         } else Apps(prefs, ::save)
                     }
                 }
+                if (busy && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                SnackbarHost(
+                    hostState = snackbars,
+                    modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(12.dp)
+                )
             }
         }
     }
