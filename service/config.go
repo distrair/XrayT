@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -17,58 +18,93 @@ type Profile struct {
 	Mode      string
 }
 
-var invalid = errors.New("unsupported profile or routing settings")
+// Allow only the standard assets in Xray's own data directory.
+func standardGeoReference(value string) bool {
+	parts := strings.Split(value, ":")
+	if len(parts) != 3 || parts[2] == "" {
+		return false
+	}
+	switch parts[1] {
+	case "geoip.dat":
+		return parts[0] == "ext" || parts[0] == "ext-ip"
+	case "geosite.dat":
+		return parts[0] == "ext" || parts[0] == "ext-domain"
+	}
+	return false
+}
 
-// Only import proxy and routing data. The service owns all listeners, DNS,
-// system routes, file locations, logging and process environment.
-func safe(v any) bool {
+// Errors cross the socket. Never include provider-controlled keys or values.
+func validateSettings(v any) error {
 	switch x := v.(type) {
 	case object:
 		for k, val := range x {
 			key := strings.ToLower(k)
 			switch key {
-			case "interface", "keylog", "mark", "certificates", "masterkeylog", "finalmask", "downloadsettings":
-				return false
+			case "interface", "keylog", "masterkeylog", "certificates", "mark", "finalmask":
+				// Some subscription generators serialize unused options explicitly.
+				array, isArray := val.([]any)
+				obj, isObject := val.(object)
+				if val == nil || val == "" || (key == "mark" && val == float64(0)) ||
+					(key == "certificates" && isArray && len(array) == 0) || (key == "finalmask" && isObject && len(obj) == 0) {
+					delete(x, k)
+					continue
+				}
+				return fmt.Errorf("the service does not allow %s", key)
+			case "downloadsettings":
+				if _, ok := val.(object); !ok && val != nil {
+					return errors.New("expected an object for downloadSettings")
+				}
 			}
-			// WebSocket and xHTTP paths are valid, filesystem path options are not.
-			if strings.Contains(key, "file") || (strings.Contains(key, "path") && key != "path") || !safe(val) {
-				return false
+			if strings.Contains(key, "file") || (strings.Contains(key, "path") && key != "path") {
+				return errors.New("external file or path option is not allowed")
+			}
+			if err := validateSettings(val); err != nil {
+				return err
 			}
 		}
 	case []any:
 		for _, val := range x {
-			if !safe(val) {
-				return false
+			if err := validateSettings(val); err != nil {
+				return err
 			}
 		}
 	case string:
 		s := strings.ToLower(x)
-		if strings.ContainsRune(s, 0) || strings.HasPrefix(s, "ext:") || strings.HasPrefix(s, "ext-") || strings.HasPrefix(s, "unix:") {
-			return false
+		if strings.ContainsRune(s, 0) || strings.HasPrefix(s, "unix:") {
+			return errors.New("invalid string or Unix socket reference")
+		}
+		if (strings.HasPrefix(s, "ext:") || strings.HasPrefix(s, "ext-")) && !standardGeoReference(x) {
+			return errors.New("external data references must use geoip.dat or geosite.dat")
 		}
 	}
-	return true
+	return nil
 }
 
 func config(p Profile) ([]byte, error) {
-	if len(p.Outbounds) == 0 || p.Name == "" || len(p.Name) > 512 || !safe(p.Routing) {
-		return nil, invalid
+	if len(p.Outbounds) == 0 {
+		return nil, errors.New("profile has no outbounds")
+	}
+	if p.Name == "" || len(p.Name) > 512 {
+		return nil, errors.New("profile name must be 1–512 bytes")
+	}
+	if err := validateSettings(p.Routing); err != nil {
+		return nil, fmt.Errorf("routing rules: %w", err)
 	}
 	for i, out := range p.Outbounds {
-		if !safe(out) {
-			return nil, invalid
+		if err := validateSettings(out); err != nil {
+			return nil, fmt.Errorf("outbound %d: %w", i+1, err)
 		}
 		switch out["protocol"] {
 		case "vless", "vmess", "shadowsocks", "trojan", "socks", "http", "hysteria", "hysteria2":
 		case "freedom", "blackhole", "dns":
 			if i == 0 {
-				return nil, invalid
+				return nil, errors.New("the first outbound must be a proxy")
 			}
 		default:
-			return nil, invalid
+			return nil, fmt.Errorf("outbound %d: unsupported proxy protocol", i+1)
 		}
 		if tag, _ := out["tag"].(string); strings.HasPrefix(tag, "xrayt-") {
-			return nil, invalid
+			return nil, fmt.Errorf("outbound %d: reserved xrayt- tag", i+1)
 		}
 	}
 	route := object{}
@@ -80,7 +116,7 @@ func config(p Profile) ([]byte, error) {
 	if len(p.Apps) > 0 {
 		for _, path := range p.Apps {
 			if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-				return nil, invalid
+				return nil, errors.New("app routing requires absolute executable paths")
 			}
 		}
 		switch p.Mode {
@@ -96,7 +132,7 @@ func config(p Profile) ([]byte, error) {
 			}
 			rules = append(rules, object{"process": p.Apps, "inboundTag": []string{"tun-in"}, "outboundTag": tag})
 		default:
-			return nil, invalid
+			return nil, errors.New("unknown app routing mode")
 		}
 		rules = append(rules, direct)
 	}

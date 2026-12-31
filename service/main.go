@@ -117,7 +117,7 @@ func (d *daemon) serve(c net.Conn) {
 	if err == nil {
 		err = d.handle(r)
 	} else {
-		err = invalid
+		err = errors.New("invalid or oversized service request")
 	}
 	result := d.status
 	if err != nil {
