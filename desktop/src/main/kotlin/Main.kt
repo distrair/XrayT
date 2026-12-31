@@ -102,7 +102,7 @@ internal fun Desktop(initial: Preferences? = null) {
         else save(prefs.copy(subs = prefs.subs + next, id = next.id, index = 0))
     }
 
-    MaterialTheme(colorScheme = if (prefs.dark) darkColorScheme(
+    MaterialTheme(typography = remember { desktopTypography() }, colorScheme = if (prefs.dark) darkColorScheme(
         background = Color(0xff141218), surface = Color(0xff141218),
         primary = Color(0xffd0bcff), onPrimary = Color(0xff381e72)
     ) else lightColorScheme()) {
