@@ -71,7 +71,10 @@ class ConnectionPaneTest {
             assertTrue(scene.nodes().any { it.hasText("App routing") })
             scene.openSettings()
             scene.render(16_000_000L).close()
-            assertTrue(scene.nodes().any { it.hasText("Connect on system startup") })
+            for (label in listOf("Light", "Dark", "Connect on system startup", "Open XrayT at login")) {
+                assertTrue(scene.nodes().any { it.hasText(label) }, label)
+            }
+            assertFalse(scene.nodes().any { it.hasText("System") })
         } finally { scene.close() }
     }
 
@@ -87,6 +90,32 @@ class ConnectionPaneTest {
             assertTrue(back.config[SemanticsActions.OnClick].action!!.invoke())
             scene.render(32_000_000L).close()
             assertTrue(scene.nodes().any { it.hasText("Your profiles") })
+        } finally { scene.close() }
+    }
+
+    @Test fun phoneSettings() {
+        val theme = mutableStateOf<Boolean?>(null)
+        var closed = false
+        val scene = ImageComposeScene(360, 720) {
+            MaterialTheme {
+                Surface {
+                    SettingsPane(theme.value, { theme.value = it }, { closed = true }, "Back")
+                }
+            }
+        }
+        try {
+            scene.render(0L).use { File("build/preview-phone-settings.png").writeBytes(it.encodeToData()!!.bytes) }
+            assertFalse(scene.nodes().any { it.hasText("Startup") || it.hasText("Connect on system startup") || it.hasText("Open XrayT at login") })
+            for ((label, value) in listOf("Dark" to true, "Light" to false, "System" to null)) {
+                val row = scene.nodes().single { it.hasText(label) }
+                assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
+                assertEquals(value, theme.value)
+            }
+            val back = scene.nodes().single {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Back") == true
+            }
+            assertTrue(back.config[SemanticsActions.OnClick].action!!.invoke())
+            assertTrue(closed)
         } finally { scene.close() }
     }
 

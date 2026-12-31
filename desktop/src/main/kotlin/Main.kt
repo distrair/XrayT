@@ -2,10 +2,9 @@
 
 package app.xrayt
 
-import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -153,35 +152,26 @@ internal fun Desktop(
                                 notify = ::notify
                             )
                             Page.Apps -> Apps(prefs, ::save, ::notify) { page = Page.Profiles }
-                            Page.Settings -> Column(
-                                Modifier.widthIn(max = 840.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            Page.Settings -> SettingsPane(
+                                darkTheme = prefs.dark,
+                                supportsSystemTheme = false,
+                                onThemeChange = { if (it != null) save(prefs.copy(dark = it)) },
+                                onBack = { page = Page.Profiles },
+                                backLabel = "Back to profiles"
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { page = Page.Profiles }) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to profiles")
-                                    }
-                                    Text("Settings", style = MaterialTheme.typography.headlineSmall)
-                                }
-                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    val auto = status.startup.isNotBlank()
-                                    Toggle("Connect on system startup", auto, !busy && status.state != "Service unavailable" && (auto || status.lastUsed.isNotEmpty() || prefs.raw != null)) {
+                                val auto = status.startup.isNotBlank()
+                                val available = !busy && status.state != "Service unavailable"
+                                var login by remember { mutableStateOf(launchesAtLogin()) }
+                                Text("Startup", style = MaterialTheme.typography.titleMedium)
+                                Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+                                    Toggle("Connect on system startup", auto,
+                                        available && (auto || status.lastUsed.isNotEmpty() || prefs.raw != null)) {
                                         control(if (it) "enable" else "disable")
                                     }
-                                    Text(when {
-                                        auto -> "Startup profile · ${status.startup}\nUpdates after each successful connection."
-                                        status.lastUsed.isNotEmpty() -> "Use the last connected profile and its routing before login · ${status.lastUsed}"
-                                        else -> "Start with the selected profile, then use the last connected profile and its routing."
-                                    })
-                                    HorizontalDivider()
-                                    var login by remember { mutableStateOf(launchesAtLogin()) }
                                     Toggle("Open XrayT at login", login, hasLauncher() || login) { enabled ->
                                         runCatching { launchAtLogin(enabled) }.onSuccess { login = enabled }
                                             .onFailure { notify("Could not change the login launcher.") }
                                     }
-                                    Toggle("Dark theme", prefs.dark) { save(prefs.copy(dark = it)) }
-                                    Text("Closing XrayT leaves an active VPN connected.")
-                                    Text("DNS uses Cloudflare via Xray. Startup settings take effect on service restart.")
                                 }
                             }
                         }
@@ -198,10 +188,14 @@ internal fun Desktop(
 }
 
 @Composable
-private fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(label, Modifier.weight(1f))
-        Switch(checked, change, enabled = enabled)
+        Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

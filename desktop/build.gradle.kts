@@ -17,7 +17,7 @@ kotlin {
     sourceSets.main {
         kotlin.srcDir("../app/src/main/java")
         kotlin.include("*.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt", "app/xrayt/ConnectionControls.kt",
-            "app/xrayt/AppRoutingPane.kt", "app/xrayt/ConnectionPane.kt", "app/xrayt/SubsTab.kt", "app/xrayt/Fetcher.kt", "app/xrayt/XrayPinger.kt", "app/xrayt/QrCode.kt")
+            "app/xrayt/AppRoutingPane.kt", "app/xrayt/SettingsPane.kt", "app/xrayt/ConnectionPane.kt", "app/xrayt/SubsTab.kt", "app/xrayt/Fetcher.kt", "app/xrayt/XrayPinger.kt", "app/xrayt/QrCode.kt")
     }
 }
 val arch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"

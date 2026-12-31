@@ -25,7 +25,14 @@ private data class NavItem(
 )
 
 @Composable
-fun Root(store: Store, onConnect: () -> Unit, onDisconnect: () -> Unit, openSettings: () -> Unit) {
+fun Root(
+    store: Store,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    darkTheme: Boolean?,
+    onThemeChange: (Boolean?) -> Unit
+) {
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var subs by remember { mutableStateOf(store.loadSubs()) }
     val save: (List<Subscription>) -> Unit = { subs = it; store.saveSubs(it) }
@@ -44,10 +51,19 @@ fun Root(store: Store, onConnect: () -> Unit, onDisconnect: () -> Unit, openSett
     }
     val scope = rememberCoroutineScope()
     val connection: @Composable ((() -> Unit)?) -> Unit = { openApps ->
-        ConnectTab(store, subs, selection, onConnect, onDisconnect, scope, openApps, openSettings)
+        ConnectTab(store, subs, selection, onConnect, onDisconnect, scope, openApps) { settingsOpen = true }
     }
     val profiles: @Composable (Boolean) -> Unit = { wide ->
         SubsTab(subs, save, selection, select, wide)
+    }
+
+    if (settingsOpen) {
+        val closeSettings = { settingsOpen = false }
+        BackHandler(onBack = closeSettings)
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            SettingsPane(darkTheme, onThemeChange, closeSettings, backLabel = "Back")
+        }
+        return
     }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
