@@ -5,6 +5,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.*
+import kotlinx.coroutines.swing.Swing
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Toolkit
@@ -20,16 +21,20 @@ internal fun ProfileMenuBackHandler(enabled: Boolean, dismiss: () -> Unit) {
     )
 }
 
-private fun chooseProfileFile(name: String? = null): File? {
-    val picker = if (name == null) FileDialog(null as Frame?, "Import JSON file")
-        else FileDialog(null as Frame?, "Export JSON", FileDialog.SAVE).apply { file = name }
-    return try {
-        picker.isVisible = true
-        picker.files.firstOrNull()
-    } finally {
-        picker.dispose()
+// A modal AWT dialog pumps events. Post it to a new Swing event so Compose
+// finishes dispatching the click before the nested event loop starts.
+internal suspend fun chooseFile(title: String, saveAs: String? = null): File? =
+    withContext(Dispatchers.Swing) {
+        val mode = if (saveAs == null) FileDialog.LOAD else FileDialog.SAVE
+        val picker = FileDialog(null as Frame?, title, mode)
+        try {
+            if (saveAs != null) picker.file = saveAs
+            picker.isVisible = true
+            picker.files.firstOrNull()
+        } finally {
+            picker.dispose()
+        }
     }
-}
 
 internal fun readProfileFile(file: File): String {
     val bytes = file.inputStream().use { it.readNBytes(Fetcher.MAX_BODY_BYTES + 1) }
@@ -54,13 +59,13 @@ internal fun rememberProfileActions(notify: (String) -> Unit, onImport: (String)
     return ProfileActions(
         open = {
             perform {
-                val file = chooseProfileFile() ?: return@perform
+                val file = chooseFile("Import JSON file") ?: return@perform
                 onImport(withContext(Dispatchers.IO) { readProfileFile(file) })
             }
         },
         export = { name, json ->
             perform {
-                val file = chooseProfileFile(name) ?: return@perform
+                val file = chooseFile("Export JSON", name) ?: return@perform
                 withContext(Dispatchers.IO) { writePrivateJson(file, json) }
                 notify("Exported profile JSON")
             }

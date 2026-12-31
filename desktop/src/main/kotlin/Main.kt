@@ -17,8 +17,6 @@ import androidx.compose.ui.window.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.awt.FileDialog
-import java.awt.Frame
 import java.awt.Toolkit
 import java.io.File
 
@@ -191,6 +189,7 @@ private fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, cha
 
 @Composable
 private fun Apps(prefs: Preferences, save: (Preferences) -> Unit) {
+    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     val known by produceState(emptyMap<String,String>()) { value = withContext(Dispatchers.IO) { launchers() } }
     Text("Experimental · Requires the optional app routing service configuration. Applies on reconnect. Leave empty to use profile rules.")
@@ -203,12 +202,12 @@ private fun Apps(prefs: Preferences, save: (Preferences) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, label = { Text("Search apps") })
         TextButton({
-            val picker = FileDialog(null as Frame?, "Select executable")
-            picker.isVisible = true
-            picker.files.firstOrNull()?.takeIf { it.isFile && it.canExecute() }?.let {
-                save(prefs.copy(apps = prefs.apps + it.canonicalPath))
+            scope.launch {
+                val file = chooseFile("Select executable") ?: return@launch
+                if (file.isFile && file.canExecute()) {
+                    save(prefs.copy(apps = prefs.apps + file.canonicalPath))
+                }
             }
-            picker.dispose()
         }) { Text("Add executable…") }
     }
     val paths = (prefs.apps + known.keys).filter { it.contains(query,true) || known[it]?.contains(query,true) == true }
