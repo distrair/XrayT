@@ -8,6 +8,28 @@ import kotlin.test.*
 class SubscriptionUpdateTest {
     private val raw = """{"remarks":"Paris","outbounds":[{"protocol":"freedom","tag":"direct"},{"protocol":"vless","tag":"proxy"}]}"""
 
+    @Test fun subscriptionAcceptHeader() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/subscription") { request ->
+            val response = when (request.requestHeaders.getFirst("Accept")) {
+                "*/*" -> "[$raw]"
+                "application/json" -> raw.replace("Paris", "London")
+                else -> """{"remarks":"Browser landing page"}"""
+            }
+            val data = response.toByteArray()
+            request.sendResponseHeaders(200, data.size.toLong())
+            request.responseBody.use { it.write(data) }
+        }
+        server.start()
+        try {
+            val sub = Subscription(url = "http://127.0.0.1:${server.address.port}/subscription")
+            assertEquals("Paris", configName(Fetcher.fetch(sub).single()))
+            assertEquals("London", configName(Fetcher.fetch(sub.copy(extraHeaders = "Accept: application/json")).single()))
+        } finally {
+            server.stop(0)
+        }
+    }
+
     @Test fun downloadSecondSubscription() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val responses = mapOf(

@@ -23,6 +23,9 @@ object Fetcher {
         val c = url.openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 20_000
+        // The JVM advertises HTML by default. Some providers then return a
+        // browser page instead of the subscription. Allow per-subscription overrides below.
+        c.setRequestProperty("Accept", "*/*")
         c.setRequestProperty("User-Agent", s.userAgent.ifBlank { defaultUserAgent })
         if (s.hwid.isNotBlank()) c.setRequestProperty("x-hwid", s.hwid)
         s.extraHeaders.lines().forEach { l ->
