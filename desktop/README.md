@@ -25,15 +25,15 @@ Maven Central remains enabled. The mirror setting applies only to the standalone
 
 ## Native Linux packages
 
-The release workflow builds the Android APK and Linux packages together for each version tag. The **Linux desktop** workflow also runs independently for testing. Without a tag it uses version `0.0.<run number>`. Both workflows build on native x64 and ARM64 runners.
+The release workflow builds the Android APK and Linux packages together for each version tag. The **Linux desktop** workflow also runs independently for testing. Without a tag it uses version `0.0.<run number>`. Both workflows currently build Linux packages for x64 only. ARM64 builds are paused while we investigate a Skiko loading failure on the hosted runner.
 
-Download one matching package from the release. Replace the sample version and architecture as needed.
+Download one matching package from the release. Replace the sample version with the release version.
 
-| System | x64 install command | ARM64 architecture |
-| --- | --- | --- |
-| Debian / Ubuntu | `sudo apt install ./xrayt_3.3.3-1_amd64.deb` | `arm64` |
-| Fedora | `sudo dnf install ./xrayt-3.3.3-1.x86_64.rpm` | `aarch64` |
-| Arch Linux | `sudo pacman -U ./xrayt-3.3.3-1-x86_64.pkg.tar.zst` | `aarch64` |
+| System | x64 install command |
+| --- | --- |
+| Debian / Ubuntu | `sudo apt install ./xrayt_3.3.3-1_amd64.deb` |
+| Fedora | `sudo dnf install ./xrayt-3.3.3-1.x86_64.rpm` |
+| Arch Linux | `sudo pacman -U ./xrayt-3.3.3-1-x86_64.pkg.tar.zst` |
 
 Before switching from the archive installer, follow the manual removal steps below to avoid file conflicts. Keep your user profiles. The packages require a graphical Java 17+ runtime. Xray-core is included through libXray. Check the service requirements below. Then run **`sudo /opt/xrayt/install.sh`** once from the account that should control the VPN. Add `--app-routing` only if you want the experimental permissions described below. Launch XrayT from the desktop menu. After upgrades, restart the service and reopen the app. Before uninstalling with the package manager, disable both startup options and disconnect. Private data is retained.
 
@@ -51,7 +51,7 @@ sudo ./desktop/install.sh
 /opt/xrayt/bin/xrayt
 ```
 
-For the archive, extract the entire directory tree and run from the directory containing the archive (replace x64 with arm64 if needed).
+For the archive, extract the entire directory tree and run from the directory containing the archive.
 
 ```sh
 tar -xzf xrayt-linux-x64.tar.gz
