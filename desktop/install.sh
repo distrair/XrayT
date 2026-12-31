@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd -- "$(dirname -- "$(realpath -- "$0")")"
+# The source checkout keeps Gradle's distribution below desktop/build.
+if [[ -f build.gradle.kts && -d build/install/xrayt ]]; then
+    cd build/install/xrayt
+fi
+
+for file in bin/xrayt lib/xrayt.jar lib/libXray.so xrayt-service xrayt.desktop xrayt.service xrayt.socket app-routing.conf; do
+    if [[ ! -s $file ]]; then
+        echo "Incomplete XrayT package. Missing $PWD/$file" >&2
+        echo "Run ./scripts/build-linux.sh from the repository root, or extract the entire Linux archive." >&2
+        exit 1
+    fi
+done
+if [[ ${1:-} == --check ]]; then
+    echo "XrayT package files found in $PWD"
+    exit 0
+fi
+
 uid=${SUDO_UID:-}
 if [[ $EUID != 0 || ! $uid =~ ^[1-9][0-9]*$ ]]; then
     echo "Run sudo ./install.sh from the desktop account that will control XrayT." >&2
