@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -20,9 +21,13 @@ type request struct {
 	Action  string
 	Profile Profile
 }
-type status struct{ State, Name, Startup, Error string }
+type status struct {
+	State, Name, Startup, Error string
+	geoStatus
+}
 type daemon struct {
 	status
+	geo      geoStore
 	file     string
 	child    *exec.Cmd
 	done     chan error
@@ -39,6 +44,8 @@ func (d *daemon) stop() {
 			<-d.done
 		}
 	}
+	d.geo.active = ""
+	d.geo.cleanup()
 	d.child = nil
 	d.done = nil
 	d.State = "Disconnected"
@@ -48,6 +55,11 @@ func (d *daemon) stop() {
 
 func (d *daemon) handle(r request) error {
 	switch r.Action {
+	case "geo-update":
+		d.startGeo()
+		return nil
+	case "geo-auto", "geo-manual":
+		return d.setGeoAuto(r.Action == "geo-auto")
 	case "status":
 		return nil
 	case "disconnect":
@@ -95,6 +107,9 @@ func (d *daemon) handle(r request) error {
 	}
 	cmd := exec.Command("/usr/bin/xray", "run", "-format", "json", "-c", "stdin:")
 	cmd.Stdin = bytes.NewReader(data)
+	if dir := d.geo.current.Dir; dir != "" {
+		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Join(d.geo.root, dir))
+	}
 	if err = cmd.Start(); err != nil {
 		return err
 	}
@@ -102,6 +117,7 @@ func (d *daemon) handle(r request) error {
 	d.Error = ""
 	d.State = "Connecting"
 	d.deadline = time.Now().Add(30 * time.Second)
+	d.geo.active = d.geo.current.Dir
 	d.child = cmd
 	done := make(chan error, 1)
 	d.done = done
@@ -136,6 +152,7 @@ func main() {
 	defer listener.Close()
 	d := daemon{file: startup, status: status{State: "Disconnected"}}
 	defer d.stop()
+	d.initGeo(filepath.Join(filepath.Dir(startup), "geo"))
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	clients := make(chan net.Conn)
@@ -175,7 +192,12 @@ func main() {
 			d.child = nil
 			d.stop()
 			d.Error = "Xray exited. Check the profile, TUN support and systemd-resolved."
-		case <-tick.C:
+		case result := <-d.geo.done:
+			d.finishGeo(result)
+		case now := <-tick.C:
+			if d.GeoAuto && !now.Before(d.geo.next) {
+				d.startGeo()
+			}
 			if d.State == "Connecting" {
 				if _, err := net.InterfaceByName("xrayt0"); err == nil {
 					d.State = "Connected"

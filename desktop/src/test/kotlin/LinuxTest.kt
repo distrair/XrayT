@@ -10,6 +10,17 @@ class LinuxTest {
     private val raw = """{"remarks":"Amsterdam","inbounds":[{"tag":"old"}],"outbounds":[{"protocol":"vless"}],"routing":{"rules":[{"inboundTag":["old"],"outboundTag":"proxy"}]}}"""
     private val prefs = Preferences(subs = listOf(Subscription(name = "Europe", configs = listOf(raw,raw.replace("Amsterdam","Paris")))))
 
+    @Test fun geoStatus() {
+        val json = org.json.JSONObject("""{"State":"Connected","GeoAuto":false,"GeoUpdating":true,"GeoUpdated":1700000000000,"GeoError":"checksum mismatch"}""")
+        val status = parseStatus(json)
+        assertEquals(false, status.geoAuto)
+        assertTrue(status.geoUpdating)
+        assertEquals(1700000000000L, status.geoUpdated)
+        assertEquals("checksum mismatch", status.geoError)
+        json.remove("GeoAuto")
+        assertNull(parseStatus(json).geoAuto)
+    }
+
     @Test fun persistence() {
         val dir = Files.createTempDirectory("xrayt-test").toFile()
         try {

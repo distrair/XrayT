@@ -30,6 +30,8 @@ import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 
 fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "XrayT",
@@ -49,7 +51,7 @@ internal fun Desktop(initial: Preferences? = null) {
         return
     }
     var prefs by remember { mutableStateOf(loaded.getOrThrow()) }
-    var status by remember { mutableStateOf(if (initial == null) Status() else Status("Disconnected")) }
+    var status by remember { mutableStateOf(if (initial == null) Status() else Status("Disconnected", geoAuto = true)) }
     var page by remember { mutableStateOf(Page.Profiles) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -155,6 +157,7 @@ internal fun Desktop(initial: Preferences? = null) {
                             Text("App routing", Modifier.weight(1f))
                             Text("›", fontSize = 24.sp)
                         }
+                        GeoFiles(status, !busy && available, ::control)
                     }
                     VerticalDivider()
                     Column(Modifier.weight(1f).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -185,7 +188,6 @@ internal fun Desktop(initial: Preferences? = null) {
                                 }
                                 Toggle("Dark theme", prefs.dark) { save(prefs.copy(dark = it)) }
                                 Text("Closing XrayT leaves an active VPN connected.")
-                                Text("Geo files are managed by your Linux distribution.")
                                 Text("DNS uses Cloudflare via Xray. Startup settings take effect on service restart.")
                             }
                             Page.Apps -> Apps(prefs, ::save)
@@ -221,6 +223,41 @@ internal fun Desktop(initial: Preferences? = null) {
 private fun Label(value: String, title: Boolean = false) {
     Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis,
         style = if (title) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun GeoFiles(status: Status, enabled: Boolean, control: (String) -> Unit) {
+    val supported = status.geoAuto != null
+    val updated = remember(status.geoUpdated) {
+        if (status.geoUpdated > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+            .format(Date(status.geoUpdated)) else null
+    }
+    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Geo files", style = MaterialTheme.typography.titleMedium)
+                    Text(when {
+                        !supported && enabled -> "Update the service"
+                        !supported -> "Service unavailable"
+                        status.geoUpdating -> "Updating…"
+                        updated != null -> "Updated $updated"
+                        else -> "No files downloaded"
+                    }, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton({ control("geo-update") }, enabled = enabled && supported && !status.geoUpdating) {
+                    Text("Update")
+                }
+            }
+            if (status.geoUpdating) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (status.geoError.isNotBlank()) {
+                Text(status.geoError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Toggle("Auto-update daily", status.geoAuto == true, enabled && supported) {
+                control(if (it) "geo-auto" else "geo-manual")
+            }
+        }
+    }
 }
 
 @Composable

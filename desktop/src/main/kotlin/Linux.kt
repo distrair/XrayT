@@ -81,7 +81,15 @@ data class Preferences(
 }
 
 data class Status(val state: String = "Service unavailable", val name: String = "",
-                  val startup: String = "", val error: String = "")
+                  val startup: String = "", val error: String = "",
+                  val geoAuto: Boolean? = null, val geoUpdating: Boolean = false,
+                  val geoUpdated: Long = 0, val geoError: String = "")
+
+internal fun parseStatus(json: JSONObject) = Status(
+    json.getString("State"), json.optString("Name"), json.optString("Startup"), json.optString("Error"),
+    if (json.has("GeoAuto")) json.getBoolean("GeoAuto") else null,
+    json.optBoolean("GeoUpdating"), json.optLong("GeoUpdated"), json.optString("GeoError")
+)
 
 fun command(action: String, profile: JSONObject? = null, path: String = "/run/xrayt.sock"): Status {
     val data = JSONObject().put("Action", action).put("Profile", profile).toString().toByteArray()
@@ -91,7 +99,7 @@ fun command(action: String, profile: JSONObject? = null, path: String = "/run/xr
         Channels.newOutputStream(socket).write(data)
         socket.shutdownOutput()
         val json = JSONObject(Channels.newInputStream(socket).bufferedReader().readLine())
-        Status(json.getString("State"), json.optString("Name"), json.optString("Startup"), json.optString("Error"))
+        parseStatus(json)
     }
 }
 

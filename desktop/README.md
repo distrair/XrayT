@@ -15,7 +15,7 @@ The standalone Gradle project uses the repository wrapper without loading the An
 
 ## Connect
 
-Use a systemd host with /dev/net/tun, systemd-resolved 240+ managing system DNS, resolvectl, and Xray-core at /usr/bin/xray. Use Xray 26.12.22, the version used for config checks. Install geoip.dat and geosite.dat through your distribution for profiles using Geo rules. The controller does not download Geo files.
+Use a systemd host with /dev/net/tun, systemd-resolved 240+ managing system DNS, resolvectl, and Xray-core at /usr/bin/xray. Use Xray 26.12.22, the version used for config checks. The controller downloads its own Geo files. You can leave any distribution-provided copies installed.
 
 After building, run these commands from the repository root as the account that should control the VPN. The first command checks the package files without changing the system.
 
@@ -42,9 +42,17 @@ If the check reports a missing `bin/xrayt`, rebuild or re-extract the full archi
 
 Profiles and credentials are stored in plaintext in the user's private XDG configuration file (normally ~/.config/xrayt/profiles.json). The optional startup copy lives in the service's private /var/lib/xrayt/startup.json. The service uses a dynamic account and a systemd socket at /run/xrayt.sock restricted to the installing UID. All programs running as that user can control the VPN.
 
+## Geo files
+
+On first start the service downloads geoip.dat and geosite.dat from the same [Loyalsoldier releases](https://github.com/Loyalsoldier/v2ray-rules-dat/releases) as Android. It keeps its own copies in `/var/lib/xrayt/geo/`. Both files must come from the same release and pass SHA-256 verification before either becomes active.
+
+Use **Update** below App routing to refresh manually. **Auto-update daily** defaults on, persists across restarts and runs while the window is closed. Automatic updates run 24 hours after the last success and retry after an hour on failure. Turning off automatic updates leaves the files in place and lets an in-progress download finish.
+
+Wait for the first successful update before connecting a profile that needs Geo rules. Until then, Xray uses its own default asset lookup. Updates keep the previous pair on failure. Reconnect to use new files in an active tunnel.
+
 ## Routing and scope
 
-XrayT replaces inbound listeners, logging and DNS, and passes supported outbounds and routing rules through to Xray. Standard external Geo references such as `ext:geosite.dat:google` and `ext:geoip.dat:private` use the system datasets. Other external files, custom interfaces and unsupported protocols may fail validation. If a subscription fails, the service identifies the routing section or one-based outbound number without displaying credentials. Native TUN uses xrayt0, IPv4 and IPv6 split default routes and automatic outbound interface selection. DNS is sent to Xray via systemd-resolved with Cloudflare 1.1.1.1 and 1.0.0.1 upstreams. More specific routes, including LAN routes, can bypass the tunnel. There is no fallback for other resolver managers.
+XrayT replaces inbound listeners, logging and DNS, and passes supported outbounds and routing rules through to Xray. Standard external Geo references such as `ext:geosite.dat:google` and `ext:geoip.dat:private` use the service-managed datasets once downloaded. Other external files, custom interfaces and unsupported protocols may fail validation. If a subscription fails, the service identifies the routing section or one-based outbound number without displaying credentials. Native TUN uses xrayt0, IPv4 and IPv6 split default routes and automatic outbound interface selection. DNS is sent to Xray via systemd-resolved with Cloudflare 1.1.1.1 and 1.0.0.1 upstreams. More specific routes, including LAN routes, can bypass the tunnel. There is no fallback for other resolver managers.
 
 **Experimental app routing** requires installing with `sudo ./install.sh --app-routing`. Xray reads /proc/PID/fd and /proc/PID/exe across user boundaries. This option grants the service and core CAP_SYS_PTRACE, a sensitive permission that can expose other processes' private data. The optional unit blocks debugging system calls but retains broad /proc access. Leave this option off unless you accept that exposure. Regular updates preserve an existing drop-in. To revoke it, clear app selections and replace or disable startup settings, remove /etc/systemd/system/xrayt.service.d/app-routing.conf, then reload systemd and restart the service.
 
