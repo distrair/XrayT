@@ -1,4 +1,7 @@
-# XrayT – Xray-core Android client
+# XrayT – Xray-core client
+
+[Linux desktop build and installation](desktop/README.md) · Android instructions below
+
 > [!CAUTION]
 > # **THIS IS EXTREMLY VIBE CODED, USE AT YOUR RISK, I DO NOT KNOW WHAT THE FUCK DID CLAUDE, GEMINI, CHATGPT AND GROK WROTE HERE, IT WORKS FOR ME, IT MIGHT BE NOT FOR YOU**
 > yes im using free tier coding agent whatcha goona do about it

@@ -1,0 +1,30 @@
+[Unit]
+Description=XrayT Linux VPN controller
+Requires=xrayt.socket
+Wants=network-online.target systemd-resolved.service
+After=xrayt.socket network-online.target systemd-resolved.service
+
+[Service]
+ExecStart=/opt/xrayt/xrayt-service
+DynamicUser=yes
+StateDirectory=xrayt
+StateDirectoryMode=0700
+UMask=0077
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+Restart=on-failure
+KillMode=mixed
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

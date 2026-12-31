@@ -1,0 +1,189 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+const startup = "/var/lib/xrayt/startup.json"
+
+type request struct {
+	Action  string
+	Profile Profile
+}
+type status struct{ State, Name, Startup, Error string }
+type daemon struct {
+	status
+	file     string
+	child    *exec.Cmd
+	done     chan error
+	deadline time.Time
+}
+
+func (d *daemon) stop() {
+	if d.child != nil {
+		d.child.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-d.done:
+		case <-time.After(4 * time.Second):
+			d.child.Process.Kill()
+			<-d.done
+		}
+	}
+	d.child = nil
+	d.done = nil
+	d.State = "Disconnected"
+	d.Error = ""
+	d.Name = ""
+}
+
+func (d *daemon) handle(r request) error {
+	switch r.Action {
+	case "status":
+		return nil
+	case "disconnect":
+		d.stop()
+		return nil
+	case "disable":
+		if err := os.Remove(d.file); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		d.Startup = ""
+		return nil
+	case "connect", "enable":
+	default:
+		return errors.New("unknown command")
+	}
+	if len(r.Profile.Apps) > 0 && os.Getenv("XRAYT_PROCESS_LOOKUP") != "1" {
+		return errors.New("Install the app routing service option or clear selected apps")
+	}
+	data, err := config(r.Profile)
+	if err != nil {
+		return err
+	}
+	if r.Action == "enable" {
+		saved, err := json.Marshal(r.Profile)
+		if err != nil {
+			return err
+		}
+		if err = os.WriteFile(d.file+".tmp", saved, 0600); err != nil {
+			return err
+		}
+		if err = os.Rename(d.file+".tmp", d.file); err != nil {
+			return err
+		}
+		d.Startup = r.Profile.Name
+		return nil
+	}
+	if d.child != nil {
+		return errors.New("already running")
+	}
+	if _, err := os.Stat("/dev/net/tun"); err != nil {
+		return errors.New("TUN unavailable")
+	}
+	if _, err := net.InterfaceByName("xrayt0"); err == nil {
+		return errors.New("xrayt0 already exists")
+	}
+	cmd := exec.Command("/usr/bin/xray", "run", "-format", "json", "-c", "stdin:")
+	cmd.Stdin = bytes.NewReader(data)
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	d.Name = r.Profile.Name
+	d.Error = ""
+	d.State = "Connecting"
+	d.deadline = time.Now().Add(30 * time.Second)
+	d.child = cmd
+	done := make(chan error, 1)
+	d.done = done
+	go func() { done <- cmd.Wait() }()
+	return nil
+}
+
+func (d *daemon) serve(c net.Conn) {
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(10 * time.Second))
+	var r request
+	err := json.NewDecoder(io.LimitReader(c, 8<<20)).Decode(&r)
+	if err == nil {
+		err = d.handle(r)
+	} else {
+		err = invalid
+	}
+	result := d.status
+	if err != nil {
+		result.Error = err.Error()
+	}
+	json.NewEncoder(c).Encode(result)
+}
+
+func main() {
+	f := os.NewFile(3, "systemd socket")
+	listener, err := net.FileListener(f)
+	if err != nil {
+		log.Fatal(err)
+	}
+	f.Close()
+	defer listener.Close()
+	d := daemon{file: startup, status: status{State: "Disconnected"}}
+	defer d.stop()
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+	clients := make(chan net.Conn)
+	go func() {
+		for {
+			c, err := listener.Accept()
+			if err != nil {
+				close(clients)
+				return
+			}
+			clients <- c
+		}
+	}()
+	if data, err := os.ReadFile(startup); err == nil {
+		var p Profile
+		if json.Unmarshal(data, &p) != nil {
+			d.Error = "Invalid startup profile"
+		} else {
+			d.Startup = p.Name
+			if err := d.handle(request{"connect", p}); err != nil {
+				d.Error = err.Error()
+			}
+		}
+	}
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-signals:
+			return
+		case c := <-clients:
+			if c == nil {
+				return
+			}
+			d.serve(c)
+		case <-d.done:
+			d.child = nil
+			d.stop()
+			d.Error = "Xray exited. Check the profile, TUN support and systemd-resolved."
+		case <-tick.C:
+			if d.State == "Connecting" {
+				if _, err := net.InterfaceByName("xrayt0"); err == nil {
+					d.State = "Connected"
+				} else if time.Now().After(d.deadline) {
+					d.stop()
+					d.Error = "Timed out waiting for xrayt0"
+				}
+			}
+		}
+	}
+}

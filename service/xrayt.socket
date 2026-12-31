@@ -1,0 +1,8 @@
+[Unit]
+Description=XrayT local control socket
+
+[Socket]
+ListenStream=/run/xrayt.sock
+SocketUser=@UID@
+SocketMode=0600
+RemoveOnStop=yes

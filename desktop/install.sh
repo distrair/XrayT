@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+uid=${SUDO_UID:-}
+if [[ $EUID != 0 || ! $uid =~ ^[1-9][0-9]*$ ]]; then
+    echo "Run sudo ./install.sh from the desktop account that will control XrayT." >&2
+    exit 1
+fi
+test -x /usr/bin/xray || { echo "Install Xray-core in /usr/bin first." >&2; exit 1; }
+test -c /dev/net/tun || { echo "Enable /dev/net/tun first." >&2; exit 1; }
+systemctl is-active --quiet systemd-resolved || { echo "Configure systemd-resolved first." >&2; exit 1; }
+unit=/etc/systemd/system
+if [[ -f $unit/xrayt.socket ]] && ! grep -Fxq "SocketUser=$uid" "$unit/xrayt.socket"; then
+    echo "Another account owns XrayT. Remove the old installation and startup profile first." >&2
+    exit 1
+fi
+if [[ -f $unit/xrayt.service ]]; then systemctl stop xrayt.socket xrayt.service; fi
+install -d /opt/xrayt/{bin,lib}
+install -m755 bin/xrayt /opt/xrayt/bin/
+install -m644 lib/*.jar lib/libXray.so /opt/xrayt/lib/
+install -m755 xrayt-service /opt/xrayt/
+install -Dm644 xrayt.desktop /usr/share/applications/xrayt.desktop
+install -m644 xrayt.service "$unit/"
+sed "s/@UID@/$uid/" xrayt.socket > "$unit/xrayt.socket"
+if [[ ${1:-} == --app-routing ]]; then
+    install -Dm644 app-routing.conf "$unit/xrayt.service.d/app-routing.conf"
+fi
+systemctl daemon-reload
+systemctl enable --now xrayt.service

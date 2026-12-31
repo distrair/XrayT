@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case $(uname -m) in
+    x86_64) arch=x64 ;;
+    aarch64) arch=arm64 ;;
+    *) echo "Unsupported CPU" >&2; exit 1 ;;
+esac
+version=$(sed -n 's/^version=//p' libxray.version)
+sha=$(sed -n "s/^linux_${arch}_sha256=//p" libxray.version)
+dir=desktop/build/native
+mkdir -p "$dir"
+archive=$dir/libxray-$version-$arch.zip
+if [[ ! -f $archive ]]; then
+    curl -fLSs --retry 3 "https://github.com/XTLS/libXray/releases/download/$version/libxray-linux-$arch.zip" -o "$archive.part"
+    mv "$archive.part" "$archive"
+fi
+echo "$sha  $archive" | sha256sum -c -
+unzip -jo "$archive" '*/libXray.so' -d "$dir"
+./gradlew -p desktop test installDist "$@"
+out=desktop/build/install/xrayt
+(cd service && go test ./... && go build -trimpath -o "../$out/xrayt-service" .)
+install -m644 service/app-routing.conf service/xrayt.{service,socket} desktop/xrayt.desktop desktop/README.md "$out/"
+install -m755 desktop/install.sh "$out/"
+tar -C desktop/build/install -czf "desktop/build/xrayt-linux-$arch.tar.gz" xrayt

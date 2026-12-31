@@ -4,3 +4,5 @@
 version=v26.12.22
 asset=libxray-android.zip
 sha256=7625550ef0fae72b5687caf4966bb85341fd0f040c70b51d1e3aadbaac300c00
+linux_x64_sha256=6a949bde8bcfa882574c83b986a9a13bde23b1f48cad94045b62e6accfb0dea1
+linux_arm64_sha256=35b9fbd9c17c43d49ebd4b83d5fb96dee3a88798e521245baf89df054159ec52
