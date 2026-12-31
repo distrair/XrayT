@@ -4,6 +4,8 @@ package app.xrayt
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -131,7 +133,7 @@ internal fun Desktop(
                         )
                     }
                     VerticalDivider()
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
                         when (page) {
                             Page.Profiles -> ProfilesPane(
                                 subs = prefs.subs,
@@ -148,11 +150,13 @@ internal fun Desktop(
                             )
                             Page.Apps -> Apps(prefs, ::save, ::notify) { page = Page.Profiles }
                             Page.Settings -> Column(
-                                Modifier.fillMaxSize().padding(20.dp),
+                                Modifier.widthIn(max = 840.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton({ page = Page.Profiles }) { Text("← Back") }
+                                    IconButton(onClick = { page = Page.Profiles }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to profiles")
+                                    }
                                     Text("Settings", style = MaterialTheme.typography.headlineSmall)
                                 }
                                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -74,6 +74,21 @@ class ConnectionPaneTest {
         } finally { scene.close() }
     }
 
+    @Test fun settingsBackButton() {
+        val scene = ImageComposeScene(740, 490) { Desktop(Preferences()) }
+        try {
+            scene.render(0L).close()
+            scene.openSettings()
+            scene.render(16_000_000L).use { File("build/preview-settings.png").writeBytes(it.encodeToData()!!.bytes) }
+            val back = scene.nodes().single {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Back to profiles") == true
+            }
+            assertTrue(back.config[SemanticsActions.OnClick].action!!.invoke())
+            scene.render(32_000_000L).close()
+            assertTrue(scene.nodes().any { it.hasText("Your profiles") })
+        } finally { scene.close() }
+    }
+
     @Test fun phonePane() {
         var opened = false
         val scene = ImageComposeScene(360, 720) {
