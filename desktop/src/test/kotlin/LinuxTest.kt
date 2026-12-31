@@ -21,6 +21,17 @@ class LinuxTest {
         assertNull(parseStatus(json).geoAuto)
     }
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    @Test fun connectionError() {
+        val status = parseStatus(org.json.JSONObject("""{"State":"Disconnected","Error":"Xray: Failed to start: resolvectl dns failed"}"""))
+        assertContains(status.error, "resolvectl dns failed")
+        renderComposeScene(280, 130) {
+            androidx.compose.material3.MaterialTheme { ConnectionError(status.error) }
+        }.use { image ->
+            File("build/preview-error.png").writeBytes(image.encodeToData()!!.bytes)
+        }
+    }
+
     @Test fun persistence() {
         val dir = Files.createTempDirectory("xrayt-test").toFile()
         try {

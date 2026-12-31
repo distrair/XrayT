@@ -147,5 +147,5 @@ func config(p Profile) ([]byte, error) {
 	return json.Marshal(object{"inbounds": []object{{"tag": "tun-in", "protocol": "tun", "settings": tun,
 		"sniffing": object{"enabled": true, "destOverride": []string{"http", "tls", "quic"}}}},
 		"outbounds": out, "routing": route, "dns": object{"servers": []string{"1.1.1.1", "1.0.0.1"}},
-		"log": object{"loglevel": "none"}})
+		"log": object{"loglevel": "error", "access": "none"}})
 }

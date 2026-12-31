@@ -60,6 +60,8 @@ App routing lists executable paths from desktop entries. Use **Add executable** 
 
 ## Checks and removal
 
+If Xray fails to start or exits unexpectedly, the connection panel keeps the last error available for selection and copying. When Xray provides no diagnostic, the controller shows the exit status or signal if available. A successful start or intentional disconnect clears the error. The controller keeps a bounded diagnostic in memory and masks common credentials. Review messages for private details before sharing them.
+
 Use `systemctl status xrayt.service xrayt.socket` and `journalctl -u xrayt.service` to troubleshoot. Compare `ip route`, `ip -6 route` and `resolvectl status` before connecting, while connected and after disconnecting. Check both address families, LAN access, DNS, an invalid profile, restart recovery, and a selected and unselected program over TCP and UDP.
 
 Disable both startup preferences and disconnect before removing the installation. Stop and disable the service with `sudo systemctl disable --now xrayt.service`, then stop xrayt.socket. Remove the installed xrayt.service, xrayt.socket and optional app-routing.conf under /etc/systemd/system, /opt/xrayt and /usr/share/applications/xrayt.desktop. Run `sudo systemctl daemon-reload`. Remove the private profile data separately if no longer needed.

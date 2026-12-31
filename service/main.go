@@ -110,10 +110,16 @@ func (d *daemon) handle(r request) error {
 	if dir := d.geo.current.Dir; dir != "" {
 		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Join(d.geo.root, dir))
 	}
-	if err = cmd.Start(); err != nil {
+	return d.startCore(cmd, r.Profile)
+}
+
+func (d *daemon) startCore(cmd *exec.Cmd, profile Profile) error {
+	output := new(diagnostic)
+	cmd.Stdout, cmd.Stderr = output, output
+	if err := cmd.Start(); err != nil {
 		return err
 	}
-	d.Name = r.Profile.Name
+	d.Name = profile.Name
 	d.Error = ""
 	d.State = "Connecting"
 	d.deadline = time.Now().Add(30 * time.Second)
@@ -121,8 +127,14 @@ func (d *daemon) handle(r request) error {
 	d.child = cmd
 	done := make(chan error, 1)
 	d.done = done
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- output.failure(cmd.Wait(), profile) }()
 	return nil
+}
+
+func (d *daemon) coreExited(err error) {
+	d.child = nil
+	d.stop()
+	d.Error = err.Error()
 }
 
 func (d *daemon) serve(c net.Conn) {
@@ -134,6 +146,9 @@ func (d *daemon) serve(c net.Conn) {
 		err = d.handle(r)
 	} else {
 		err = errors.New("invalid or oversized service request")
+	}
+	if err != nil && r.Action == "connect" && d.child == nil {
+		d.Error = err.Error()
 	}
 	result := d.status
 	if err != nil {
@@ -188,10 +203,8 @@ func main() {
 				return
 			}
 			d.serve(c)
-		case <-d.done:
-			d.child = nil
-			d.stop()
-			d.Error = "Xray exited. Check the profile, TUN support and systemd-resolved."
+		case err := <-d.done:
+			d.coreExited(err)
 		case result := <-d.geo.done:
 			d.finishGeo(result)
 		case now := <-tick.C:

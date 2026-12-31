@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -88,8 +89,9 @@ internal fun Desktop(initial: Preferences? = null) {
         }
     }
     fun control(action: String) = task {
+        val previous = status.error
         send(action)
-        message = status.error
+        if (action != "connect" && status.error != previous) message = status.error
     }
     fun update(item: Subscription) = task {
         val configs = withContext(Dispatchers.IO) { Fetcher.fetch(item) }
@@ -152,7 +154,9 @@ internal fun Desktop(initial: Preferences? = null) {
                         Text(status.state, Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.titleLarge)
                         if (!available) Text("Install or start xrayt.service to connect.", style = MaterialTheme.typography.bodySmall)
                         if (active && status.name != prefs.raw?.let(::profileTitle)) Label("Active · " + status.name)
-                        if (status.error.isNotBlank()) Text(status.error, color = MaterialTheme.colorScheme.error)
+                        if (status.error.isNotBlank() && status.error != message) {
+                            ConnectionError(status.error)
+                        }
                         TextButton({ page = Page.Apps }, Modifier.fillMaxWidth()) {
                             Text("App routing", Modifier.weight(1f))
                             Text("›", fontSize = 24.sp)
@@ -223,6 +227,20 @@ internal fun Desktop(initial: Preferences? = null) {
 private fun Label(value: String, title: Boolean = false) {
     Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis,
         style = if (title) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+internal fun ConnectionError(error: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        SelectionContainer {
+            Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 @Composable
