@@ -6,22 +6,13 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -30,8 +21,6 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Toolkit
 import java.io.File
-import java.text.DateFormat
-import java.util.Date
 
 fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "XrayT",
@@ -113,49 +102,27 @@ internal fun Desktop(initial: Preferences? = null) {
                     TextButton({ message = "" }) { Text("Dismiss") }
                 }
                 Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxWidth(.37f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Label(header.name, true)
-                                Label(prefs.subs.firstOrNull { it.id == header.subscriptionId }?.name.orEmpty())
-                            }
-                            IconButton({ page = Page.Settings }, Modifier.semantics { contentDescription = "Settings" }) {
-                                val tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                Canvas(Modifier.size(24.dp)) {
-                                    val unit = size.width / 24
-                                    drawCircle(tint, 7.5f * unit, style = Stroke(2 * unit))
-                                    drawCircle(tint, 3 * unit, style = Stroke(2 * unit))
-                                    repeat(8) { i ->
-                                        rotate(i * 45f) {
-                                            drawLine(tint, Offset(center.x, unit), Offset(center.x, 4 * unit), 3 * unit)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    Box(Modifier.fillMaxWidth(.37f)) {
                         val available = status.state != "Service unavailable"
                         val connection = pending ?: ConnectionState.entries.find { it.name == status.state }
                             ?: ConnectionState.Disconnected
-                        ConnectionControls(
+                        ConnectionPane(
+                            title = header.name,
+                            subtitle = prefs.subs.firstOrNull { it.id == header.subscriptionId }?.name.orEmpty(),
                             state = connection,
                             statusText = if (available) connection.status else status.state,
                             reducedMotion = reducedMotion,
-                            buttonModifier = Modifier.fillMaxWidth(.85f).sizeIn(maxWidth = 266.dp).aspectRatio(1f),
-                            spacing = 14.dp,
-                            powerIcon = { PowerIcon() },
                             enabled = !busy && available && (active || prefs.raw != null),
-                            onClick = { control(if (active) "disconnect" else "connect") }
+                            error = if (!available) "Install or start xrayt.service to connect."
+                                else status.error.takeUnless { it == message },
+                            geo = GeoFilesState(status.geoAuto, status.geoUpdated, status.geoUpdating,
+                                status.geoError, !busy && available),
+                            openSettings = { page = Page.Settings },
+                            openApps = { page = Page.Apps },
+                            onGeoUpdate = { control("geo-update") },
+                            onGeoAuto = { control(if (it) "geo-auto" else "geo-manual") },
+                            onToggle = { control(if (active) "disconnect" else "connect") }
                         )
-                        if (!available) Text("Install or start xrayt.service to connect.", style = MaterialTheme.typography.bodySmall)
-                        if (status.error.isNotBlank() && status.error != message) {
-                            ConnectionError(status.error)
-                        }
-                        TextButton({ page = Page.Apps }, Modifier.fillMaxWidth()) {
-                            Text("App routing", Modifier.weight(1f))
-                            Text("›", fontSize = 24.sp)
-                        }
-                        GeoFiles(status, !busy && available, ::control)
                     }
                     VerticalDivider()
                     if (page == Page.Profiles) {
@@ -210,68 +177,8 @@ internal fun Desktop(initial: Preferences? = null) {
 }
 
 @Composable
-private fun Label(value: String, title: Boolean = false) {
-    Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = if (title) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-internal fun PowerIcon() {
-    val tint = LocalContentColor.current
-    Canvas(Modifier.size(40.dp)) {
-        val unit = size.width / 24
-        drawArc(tint, -55f, 290f, false, Offset(3 * unit, 4 * unit),
-            Size(18 * unit, 18 * unit), style = Stroke(2 * unit, cap = StrokeCap.Round))
-        drawLine(tint, Offset(center.x, 2 * unit), Offset(center.x, center.y), 2 * unit, StrokeCap.Round)
-    }
-}
-
-@Composable
-internal fun ConnectionError(error: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-    ) {
-        SelectionContainer {
-            Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer,
-                style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun GeoFiles(status: Status, enabled: Boolean, control: (String) -> Unit) {
-    val supported = status.geoAuto != null
-    val updated = remember(status.geoUpdated) {
-        if (status.geoUpdated > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-            .format(Date(status.geoUpdated)) else null
-    }
-    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Geo files", style = MaterialTheme.typography.titleMedium)
-                    Text(when {
-                        !supported && enabled -> "Update the service"
-                        !supported -> "Service unavailable"
-                        status.geoUpdating -> "Updating…"
-                        updated != null -> "Updated $updated"
-                        else -> "No files downloaded"
-                    }, style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton({ control("geo-update") }, enabled = enabled && supported && !status.geoUpdating) {
-                    if (status.geoUpdating) LoadingIndicator(Modifier.size(24.dp)) else Text("Update")
-                }
-            }
-            if (status.geoError.isNotBlank()) {
-                Text(status.geoError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            Toggle("Auto-update daily", status.geoAuto == true, enabled && supported) {
-                control(if (it) "geo-auto" else "geo-manual")
-            }
-        }
-    }
+private fun Label(value: String) {
+    Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable

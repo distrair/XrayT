@@ -1,0 +1,64 @@
+package app.xrayt
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.semantics.*
+import java.io.File
+import kotlin.test.*
+
+@OptIn(ExperimentalComposeUiApi::class)
+class ConnectionPaneTest {
+    private fun ImageComposeScene.nodes() = semanticsOwners.flatMap {
+        it.getAllSemanticsNodes(mergingEnabled = true)
+    }
+
+    private fun SemanticsNode.hasText(label: String) =
+        config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+
+    private fun ImageComposeScene.openSettings() {
+        val gear = nodes().single {
+            it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Settings") == true
+        }
+        assertTrue(gear.config[SemanticsActions.OnClick].action!!.invoke())
+    }
+
+    @Test fun fullscreenDesktop() {
+        val scene = ImageComposeScene(1920, 1080) { Desktop(Preferences()) }
+        try {
+            scene.render(0L).close()
+            val button = scene.nodes().single { it.hasText("Connect") }.boundsInRoot
+            assertEquals(256f, button.width)
+            assertEquals(button.width, button.height)
+            assertTrue(scene.nodes().any { it.hasText("App routing") })
+            scene.openSettings()
+            scene.render(16_000_000L).close()
+            assertTrue(scene.nodes().any { it.hasText("Connect on system startup") })
+        } finally { scene.close() }
+    }
+
+    @Test fun phonePane() {
+        var opened = false
+        val scene = ImageComposeScene(360, 720) {
+            MaterialTheme {
+                Surface {
+                    ConnectionPane(
+                        title = "Amsterdam", subtitle = "Europe",
+                        state = ConnectionState.Disconnected, reducedMotion = true,
+                        error = null, geo = GeoFilesState(true, 0, false),
+                        openSettings = { opened = true }, openApps = null,
+                        onGeoUpdate = {}, onGeoAuto = {}, onToggle = {}
+                    )
+                }
+            }
+        }
+        try {
+            scene.render(0L).use { File("build/preview-phone.png").writeBytes(it.encodeToData()!!.bytes) }
+            assertFalse(scene.nodes().any { it.hasText("App routing") })
+            assertTrue(scene.nodes().any { it.hasText("Auto-update daily") })
+            scene.openSettings()
+            assertTrue(opened)
+        } finally { scene.close() }
+    }
+}

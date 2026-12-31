@@ -25,7 +25,7 @@ private data class NavItem(
 )
 
 @Composable
-fun Root(store: Store, onConnect: () -> Unit, onDisconnect: () -> Unit) {
+fun Root(store: Store, onConnect: () -> Unit, onDisconnect: () -> Unit, openSettings: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var subs by remember { mutableStateOf(store.loadSubs()) }
     val save: (List<Subscription>) -> Unit = { subs = it; store.saveSubs(it) }
@@ -44,7 +44,7 @@ fun Root(store: Store, onConnect: () -> Unit, onDisconnect: () -> Unit) {
     }
     val scope = rememberCoroutineScope()
     val connection: @Composable ((() -> Unit)?) -> Unit = { openApps ->
-        ConnectTab(store, subs, selection, onConnect, onDisconnect, scope, openApps)
+        ConnectTab(store, subs, selection, onConnect, onDisconnect, scope, openApps, openSettings)
     }
     val profiles: @Composable (Boolean) -> Unit = { wide ->
         SubsTab(subs, save, selection, select, wide)

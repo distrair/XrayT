@@ -17,7 +17,7 @@ kotlin {
     sourceSets.main {
         kotlin.srcDir("../app/src/main/java")
         kotlin.include("*.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt", "app/xrayt/ConnectionControls.kt",
-            "app/xrayt/SubsTab.kt", "app/xrayt/Fetcher.kt", "app/xrayt/XrayPinger.kt", "app/xrayt/QrCode.kt")
+            "app/xrayt/ConnectionPane.kt", "app/xrayt/SubsTab.kt", "app/xrayt/Fetcher.kt", "app/xrayt/XrayPinger.kt", "app/xrayt/QrCode.kt")
     }
 }
 val arch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
@@ -25,11 +25,13 @@ val composeVersion = "1.13.0"
 // Keep the full extended icon catalog (36 MiB) out of the Linux distribution.
 // Compile against the same subset we ship so missing icons fail at build time.
 val extendedIcons by configurations.creating { isTransitive = false }
-val profileIcons by tasks.registering(Jar::class) {
-    archiveClassifier.set("profile-icons")
+val desktopIcons by tasks.registering(Jar::class) {
+    val icons = listOf("Apps", "PowerSettingsNew", "DeleteOutline", "FolderOpen", "Link", "MonitorHeart", "Subscriptions")
+    inputs.property("icons", icons)
+    archiveClassifier.set("desktop-icons")
     from(provider { zipTree(extendedIcons.singleFile) }) {
         include("META-INF/**")
-        for (icon in listOf("DeleteOutline", "FolderOpen", "Link", "MonitorHeart", "Subscriptions")) {
+        for (icon in icons) {
             include("androidx/compose/material/icons/filled/${icon}Kt*.class")
         }
     }
@@ -40,7 +42,7 @@ dependencies {
     implementation("org.jetbrains.compose.material3:material3:$composeVersion")
     implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
     extendedIcons("org.jetbrains.compose.material:material-icons-extended-desktop:1.7.3")
-    implementation(files(profileIcons))
+    implementation(files(desktopIcons))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
     implementation("net.java.dev.jna:jna:5.17.0")
     implementation("org.json:json:20240303")

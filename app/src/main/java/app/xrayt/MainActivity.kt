@@ -15,7 +15,10 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -117,12 +120,24 @@ class MainActivity : ComponentActivity() {
             Thread { try { GeoUpdater.update(this) } catch (_: Exception) {} }.start()
         }
         setContent {
-            XrayTTheme {
+            var darkTheme by remember { mutableStateOf(store.darkTheme) }
+            var settingsOpen by rememberSaveable { mutableStateOf(false) }
+            XrayTTheme(darkTheme = darkTheme ?: isSystemInDarkTheme()) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    Root(store, ::connect, ::disconnect)
+                    Root(store, ::connect, ::disconnect) { settingsOpen = true }
+                    if (settingsOpen) {
+                        SettingsDialog(
+                            darkTheme = darkTheme,
+                            onThemeChange = {
+                                store.darkTheme = it
+                                darkTheme = it
+                            },
+                            onDismiss = { settingsOpen = false }
+                        )
+                    }
                 }
             }
         }

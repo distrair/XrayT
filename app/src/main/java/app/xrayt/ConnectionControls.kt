@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,7 +36,6 @@ internal fun ConnectionControls(
     reducedMotion: Boolean,
     buttonModifier: Modifier,
     spacing: Dp,
-    powerIcon: @Composable () -> Unit,
     enabled: Boolean = !state.busy,
     statusText: String = state.status,
     onClick: () -> Unit
@@ -141,7 +142,7 @@ internal fun ConnectionControls(
                     label = "buttonIconTransition"
                 ) { busy ->
                     if (busy) LoadingIndicator(Modifier.size(40.dp), color = buttonContent)
-                    else powerIcon()
+                    else Icon(Icons.Filled.PowerSettingsNew, null, Modifier.size(40.dp))
                 }
                 AnimatedContent(
                     targetState = state.action,

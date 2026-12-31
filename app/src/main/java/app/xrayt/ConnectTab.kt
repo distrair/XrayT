@@ -3,28 +3,14 @@ package app.xrayt
 import android.content.Context
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
 
 private fun isReducedMotionEnabled(context: Context): Boolean = runCatching {
     val resolver = context.contentResolver
@@ -33,7 +19,6 @@ private fun isReducedMotionEnabled(context: Context): Boolean = runCatching {
 }.getOrDefault(false)
 
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun ConnectTab(
     store: Store,
     subs: List<Subscription>,
@@ -41,7 +26,8 @@ fun ConnectTab(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     scope: CoroutineScope,
-    openApps: (() -> Unit)?
+    openApps: (() -> Unit)?,
+    openSettings: () -> Unit
 ) {
     val active by XrayVpnService.activeProfile.collectAsState()
     val running = active != null
@@ -77,116 +63,44 @@ fun ConnectTab(
     val header = connectionHeader(active, selected, selection.second, "No profile selected")
     val sub = subs.firstOrNull { it.id == header.subscriptionId }
 
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val compactHeight = maxHeight < 680.dp || err != null
-        Column(
-            Modifier.widthIn(max = 640.dp).fillMaxHeight().fillMaxWidth()
-                .then(if (compactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal = 20.dp, vertical = if (compactHeight) 8.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 10.dp else 16.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(header.name, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    sub?.name?.ifBlank { sub.url.ifBlank { "Imported profiles" } }
-                        ?: if (running) "" else if (openApps != null) "Choose a profile" else "Choose a profile from Subscriptions",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            err?.let {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+    ConnectionPane(
+        title = header.name,
+        subtitle = sub?.name?.ifBlank { sub.url.ifBlank { "Imported profiles" } }
+            ?: if (running) "" else if (openApps != null) "Choose a profile" else "Choose a profile from Subscriptions",
+        state = connectionState,
+        reducedMotion = reducedMotion,
+        error = err,
+        geo = GeoFilesState(geoAuto, geoTs, geoBusy),
+        openSettings = openSettings,
+        openApps = openApps,
+        onGeoUpdate = {
+            scope.launch {
+                geoBusy = true
+                try {
+                    withContext(Dispatchers.IO) { GeoUpdater.update(ctx) }
+                    geoTs = store.geoUpdated
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, e.message ?: "Geo update failed", Toast.LENGTH_LONG).show()
+                } finally {
+                    geoBusy = false
                 }
             }
-
-            Box(
-                Modifier.then(
-                    if (compactHeight) Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                    else Modifier.weight(1f).fillMaxWidth().padding(bottom = if (openApps == null) 32.dp else 0.dp)
-                ),
-                contentAlignment = if (compactHeight || openApps != null) Alignment.Center else Alignment.BottomCenter
-            ) {
-                ConnectionControls(
-                    state = connectionState,
-                    reducedMotion = reducedMotion,
-                    buttonModifier = Modifier.size(if (compactHeight) 240.dp else 256.dp),
-                    spacing = if (compactHeight) 12.dp else 20.dp,
-                    powerIcon = { Icon(Icons.Filled.PowerSettingsNew, null, Modifier.size(40.dp)) },
-                    onClick = {
-                        if (connectionState == ConnectionState.Connected) {
-                            transientState = ConnectionState.Disconnecting
-                            onDisconnect()
-                        } else {
-                            transientState = ConnectionState.Connecting
-                            onConnect()
-                        }
-                    }
-                )
-            }
-
-            if (openApps != null) {
-                TextButton(onClick = openApps, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Apps, contentDescription = null)
-                    Text("App routing", Modifier.weight(1f).padding(horizontal = 12.dp),
-                        style = MaterialTheme.typography.titleMedium)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                }
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-            ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Geo files", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (geoTs == 0L) "Not downloaded yet" else "Updated ${DateFormat.getDateTimeInstance().format(Date(geoTs))}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        TextButton(enabled = !geoBusy, onClick = {
-                            scope.launch {
-                                geoBusy = true
-                                try {
-                                    withContext(Dispatchers.IO) { GeoUpdater.update(ctx) }
-                                    geoTs = store.geoUpdated
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Toast.makeText(ctx, e.message ?: "Geo update failed", Toast.LENGTH_LONG).show()
-                                } finally {
-                                    geoBusy = false
-                                }
-                            }
-                        }) {
-                            if (geoBusy) {
-                                LoadingIndicator(modifier = Modifier.size(24.dp))
-                            } else {
-                                Text("Update")
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Auto-update daily", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = geoAuto, onCheckedChange = {
-                            geoAuto = it
-                            store.geoAuto = it
-                            GeoUpdater.schedule(ctx, it)
-                        })
-                    }
-                }
+        },
+        onGeoAuto = {
+            geoAuto = it
+            store.geoAuto = it
+            GeoUpdater.schedule(ctx, it)
+        },
+        onToggle = {
+            if (connectionState == ConnectionState.Connected) {
+                transientState = ConnectionState.Disconnecting
+                onDisconnect()
+            } else {
+                transientState = ConnectionState.Connecting
+                onConnect()
             }
         }
-    }
+    )
 }

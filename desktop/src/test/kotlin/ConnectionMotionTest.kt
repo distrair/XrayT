@@ -21,7 +21,7 @@ class ConnectionMotionTest {
             MaterialExpressiveTheme(typography = desktopTypography()) {
                 Surface {
                     androidx.compose.foundation.layout.Box(Modifier.padding(vertical = 12.dp)) {
-                        ConnectionControls(state.value, false, Modifier.size(196.dp), 14.dp, { PowerIcon() }) {}
+                        ConnectionControls(state.value, false, Modifier.size(196.dp), 14.dp) {}
                     }
                 }
             }

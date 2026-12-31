@@ -3,6 +3,15 @@ package app.xrayt
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -44,5 +53,32 @@ fun XrayTTheme(
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         content = content
+    )
+}
+
+@Composable
+internal fun SettingsDialog(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Settings") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                Text("Theme", style = MaterialTheme.typography.titleMedium)
+                for ((value, label) in listOf(null to "System", false to "Light", true to "Dark")) {
+                    Row(
+                        Modifier.fillMaxWidth().selectable(
+                            selected = darkTheme == value,
+                            role = Role.RadioButton,
+                            onClick = { onThemeChange(value) }
+                        ).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = darkTheme == value, onClick = null)
+                        Text(label, Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
     )
 }

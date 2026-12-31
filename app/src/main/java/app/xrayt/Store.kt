@@ -45,6 +45,14 @@ class Store(ctx: Context) {
     var activeIdx: Int
         get() = sp.getInt("activeIdx", 0)
         set(v) = sp.edit().putInt("activeIdx", v).apply()
+    // A missing override follows the device theme.
+    var darkTheme: Boolean?
+        get() = if (sp.contains("darkTheme")) sp.getBoolean("darkTheme", false) else null
+        set(value) {
+            if (value == null) sp.edit().remove("darkTheme").apply()
+            else sp.edit().putBoolean("darkTheme", value).apply()
+        }
+
     var geoAuto: Boolean
         get() = sp.getBoolean("geoAuto", true)
         set(v) = sp.edit().putBoolean("geoAuto", v).apply()
