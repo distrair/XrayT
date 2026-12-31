@@ -9,9 +9,25 @@ object ConfigBuilder {
             "sniffing":{"enabled":true,"destOverride":["http","tls","quic"]}}"""
     )
 
+    // Xray uses the first outbound for unmatched traffic. Keep a proxy as
+    // the default for TUN and ping, without changing the saved subscription.
+    internal fun proxyFirst(outbounds: JSONArray): JSONArray {
+        val firstProxy = (0 until outbounds.length()).firstOrNull {
+            outbounds.optJSONObject(it)?.isProxyOutbound() == true
+        } ?: return outbounds
+        if (firstProxy == 0) return outbounds
+        return JSONArray().apply {
+            put(outbounds.get(firstProxy))
+            for (i in 0 until outbounds.length()) {
+                if (i != firstProxy) put(outbounds.get(i))
+            }
+        }
+    }
+
     /** Imported inbounds are always dropped; only our TUN inbound remains. */
     fun build(raw: String, tunFd: Int = -1, datDir: String = ""): String {
         val cfg = JSONObject(raw)
+        cfg.optJSONArray("outbounds")?.let { cfg.put("outbounds", proxyFirst(it)) }
 
         // Collect old inbound tags so we can rewrite routing rules.
         val oldTags = mutableSetOf<String>()

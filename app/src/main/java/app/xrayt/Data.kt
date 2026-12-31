@@ -123,19 +123,14 @@ fun moveSubscription(subs: List<Subscription>, fromIndex: Int, toIndex: Int): Li
 fun configName(raw: String): String =
     try { JSONObject(raw).optString("remarks").ifBlank { "Config" } } catch (e: Exception) { "Config" }
 
-fun hasConnectionData(raw: String): Boolean = runCatching {
-    val json = JSONObject(raw)
-    val outbounds = json.optJSONArray("outbounds")
-    val first = if (outbounds != null && outbounds.length() > 0) {
-        outbounds.optJSONObject(0)
-    } else {
-        json.optJSONObject("outbound")
-    } ?: return@runCatching false
-    val proto = first.optString("protocol").trim().lowercase()
-    proto.isNotEmpty() && proto != "freedom" && proto != "blackhole"
-}.getOrDefault(false)
+fun hasConnectionData(raw: String): Boolean = proxyOutbounds(raw).isNotEmpty()
 
 private val nonProxyProtocols = setOf("freedom", "blackhole", "dns")
+
+internal fun JSONObject.isProxyOutbound(): Boolean {
+    val protocol = optString("protocol").trim().lowercase()
+    return protocol.isNotEmpty() && protocol !in nonProxyProtocols
+}
 
 private fun formatProtocolName(protocol: String): String = when (protocol.lowercase()) {
     "vless" -> "VLESS"
@@ -176,18 +171,10 @@ private fun proxyOutbounds(raw: String): List<JSONObject> = runCatching {
     val outbounds = json.optJSONArray("outbounds")
     if (outbounds != null && outbounds.length() > 0) {
         (0 until outbounds.length()).mapNotNull { i ->
-            outbounds.optJSONObject(i)?.takeIf { obj ->
-                val proto = obj.optString("protocol").trim().lowercase()
-                proto.isNotEmpty() && proto !in nonProxyProtocols
-            }
+            outbounds.optJSONObject(i)?.takeIf { it.isProxyOutbound() }
         }
     } else {
-        listOfNotNull(
-            json.optJSONObject("outbound")?.takeIf { obj ->
-                val proto = obj.optString("protocol").trim().lowercase()
-                proto.isNotEmpty() && proto !in nonProxyProtocols
-            }
-        )
+        listOfNotNull(json.optJSONObject("outbound")?.takeIf { it.isProxyOutbound() })
     }
 }.getOrDefault(emptyList())
 

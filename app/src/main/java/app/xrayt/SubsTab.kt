@@ -387,7 +387,12 @@ internal fun ProfilesPane(
                 ) { page ->
                     val s = subs.getOrNull(page) ?: return@HorizontalPager
                     var menuExpanded by remember { mutableStateOf(false) }
-                    val profileCount = s.configs.count(::hasConnectionData)
+                    val visibleConfigs = remember(s.configs) {
+                        s.configs.mapIndexedNotNull { index, config ->
+                            if (hasConnectionData(config)) index to config else null
+                        }
+                    }
+                    val profileCount = visibleConfigs.size
                     val countLabel = if (profileCount == 1) "1 profile" else "$profileCount profiles"
                     val updatedLabel = if (s.url.isNotBlank()) formatUpdatedAgo(s.updatedAt) else ""
                     val summaryText = if (updatedLabel.isNotEmpty()) "$countLabel · $updatedLabel" else countLabel
@@ -427,7 +432,7 @@ internal fun ProfilesPane(
                                         }
                                     }
                                 },
-                                enabled = busy == null && pingingSub == null && s.configs.any(::hasConnectionData),
+                                enabled = busy == null && pingingSub == null && profileCount > 0,
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.height(34.dp)
@@ -521,23 +526,22 @@ internal fun ProfilesPane(
                             }
                         }
 
-                        if (s.url.isNotBlank() && s.configs.isEmpty()) {
+                        if (visibleConfigs.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "No profiles yet. Update this subscription to fetch them.",
+                                    when {
+                                        s.configs.isNotEmpty() -> "No Xray proxy profiles found in the saved data."
+                                        s.url.isBlank() -> "No profiles yet."
+                                        else -> "No profiles yet. Update this subscription to fetch them."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         } else {
-                            val visibleConfigs = remember(s.configs) {
-                                s.configs.mapIndexedNotNull { index, config ->
-                                    if (hasConnectionData(config)) index to config else null
-                                }
-                            }
                             LazyColumn(
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),

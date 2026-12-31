@@ -23,9 +23,12 @@ class ProfilePaneTest {
         } finally { dir.deleteRecursively() }
     }
 
-    private fun withPane(test: (List<SemanticsNode>, () -> List<SemanticsNode>) -> Unit) {
+    private fun withPane(
+        extra: List<Subscription> = emptyList(),
+        test: (List<SemanticsNode>, () -> List<SemanticsNode>) -> Unit
+    ) {
         val group = Subscription(name = "Europe", url = "https://example.com", configs = listOf(raw))
-        val scene = ImageComposeScene(740, 490) { Desktop(Preferences(subs = listOf(group))) }
+        val scene = ImageComposeScene(740, 490) { Desktop(Preferences(subs = listOf(group) + extra)) }
         var time = 0L
         fun nodes(): List<SemanticsNode> {
             repeat(30) {
@@ -48,6 +51,25 @@ class ProfilePaneTest {
     private fun List<SemanticsNode>.actions(expandable: Boolean) = single {
         it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Profile actions") == true &&
             (it.config.getOrNull(SemanticsProperties.StateDescription) != null) == expandable
+    }
+
+    @Test fun secondTabShowsProxiesAfterDirectOutbounds() {
+        val profile = """{"remarks":"Tokyo","outbounds":[{"protocol":"freedom"},{"protocol":"vless"}]}"""
+        val second = Subscription(name = "Asia", url = "https://example.com/asia",
+            configs = listOf("""{"remarks":"Notice"}""", profile), updatedAt = 1L)
+        withPane(listOf(second)) { pane, render ->
+            pane.named("Asia").click()
+            render().named("Tokyo")
+        }
+    }
+
+    @Test fun savedNoticeIsNotABlankPage() {
+        val second = Subscription(name = "Asia", url = "https://example.com/asia",
+            configs = listOf("""{"remarks":"Notice"}"""), updatedAt = 1L)
+        withPane(listOf(second)) { pane, render ->
+            pane.named("Asia").click()
+            render().named("No Xray proxy profiles found in the saved data.")
+        }
     }
 
     @Test fun addSubscription() = withPane { pane, render ->

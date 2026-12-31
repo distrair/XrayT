@@ -32,7 +32,13 @@ object Fetcher {
         try {
             if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
             val body = readBodyWithLimit(c, MAX_BODY_BYTES)
-            return parse(body)
+            check(body.isNotBlank()) { "The subscription returned an empty response." }
+            val configs = parse(body)
+            check(configs.isNotEmpty()) { "The subscription returned an empty list." }
+            check(configs.any(::hasConnectionData)) {
+                "No Xray proxy outbounds found in the subscription. Check the URL and request headers."
+            }
+            return configs
         } finally { c.disconnect() }
     }
 

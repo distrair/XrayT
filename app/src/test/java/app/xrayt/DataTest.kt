@@ -71,6 +71,25 @@ class DataTest {
     }
 
     @Test
+    fun proxyAfterUtilityOutboundsIsVisibleAndUsedForPingAndTun() {
+        val raw = """{"remarks":"Group","outbounds":[
+            {"protocol":"blackhole","tag":"block"},{"protocol":"freedom","tag":"direct"},
+            {"protocol":"vless","tag":"a"},{"protocol":"vmess","tag":"b"}],
+            "routing":{"rules":[{"outboundTag":"direct","port":"80"}]}}"""
+        assertTrue(hasConnectionData(raw))
+        assertEquals("Balancer · 2 servers", profileProtocolLabel(raw))
+        val built = JSONObject(ConfigBuilder.build(raw))
+        val ping = JSONObject(XrayPinger.buildPingConfig(raw))
+        for (cfg in listOf(built, ping)) {
+            val out = cfg.getJSONArray("outbounds")
+            assertEquals(listOf("a", "block", "direct", "b"),
+                (0 until out.length()).map { out.getJSONObject(it).getString("tag") })
+        }
+        assertEquals("direct", built.getJSONObject("routing").getJSONArray("rules").getJSONObject(0).getString("outboundTag"))
+        assertFalse(hasConnectionData("""{"outbounds":[{"protocol":"dns"},{"protocol":"freedom"}]}"""))
+    }
+
+    @Test
     fun hasConnectionDataDetectsValidAndInvalidProfiles() {
         assertTrue(hasConnectionData("""{"outbounds":[{"protocol":"vless"}]}"""))
         assertTrue(hasConnectionData("""{"outbounds":[{"protocol":"vmess"}]}"""))

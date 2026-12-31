@@ -20,7 +20,7 @@ object XrayPinger {
         val config = JSONObject(raw)
         val outbounds = config.optJSONArray("outbounds")?.takeIf { it.length() > 0 }
             ?: JSONArray().put(config.getJSONObject("outbound"))
-        return JSONObject().put("outbounds", outbounds).toString()
+        return JSONObject().put("outbounds", ConfigBuilder.proxyFirst(outbounds)).toString()
     }
 
     /** Blocking; call from a background thread. Results keep the input profile order. */

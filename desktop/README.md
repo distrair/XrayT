@@ -64,6 +64,8 @@ Wait for the first successful update before connecting a profile that needs Geo 
 
 ## Routing and scope
 
+A subscription update that returns no proxy profiles leaves the previous profiles in place. If an Xray profile lists direct, blocking or DNS outbounds before its first proxy, XrayT puts the first proxy first for connections and ping tests. Traffic unmatched by explicit routing rules then uses that proxy, even if the original default was to block it. Saved and exported JSON retains the original order.
+
 XrayT replaces inbound listeners, logging and DNS, and passes supported outbounds, routing rules and their `observatory` or `burstObservatory` health checks through to Xray. Hysteria 2 profiles can use `finalmask` with Salamander and QUIC parameters. Subscription scripts are blocked. If a balancer was saved for startup with an older Linux build, select the profile and use **Replace with current selection** in Settings to include its health checks.
 
 Standard external Geo references such as `ext:geosite.dat:google` and `ext:geoip.dat:private` use the service-managed datasets once downloaded. Other external files, custom interfaces and unsupported protocols may fail validation. If a subscription fails, the service identifies the routing section or one-based outbound number without displaying credentials. Native TUN uses xrayt0, IPv4 and IPv6 split default routes and automatic outbound interface selection. DNS is sent to Xray via systemd-resolved with Cloudflare 1.1.1.1 and 1.0.0.1 upstreams. More specific routes, including LAN routes, can bypass the tunnel. There is no fallback for other resolver managers.
