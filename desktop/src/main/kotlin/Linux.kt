@@ -51,7 +51,7 @@ data class Preferences(
         val source = checkNotNull(raw)
         require(hasConnectionData(source)) { "Select a proxy profile" }
         val cfg = JSONObject(ConfigBuilder.build(source))
-        return JSONObject().put("Name", profileTitle(source))
+        return JSONObject().put("Name", profileTitle(source)).put("SubscriptionID", sub?.id)
             .put("Outbounds", cfg.optJSONArray("outbounds") ?: JSONArray().put(cfg.getJSONObject("outbound")))
             .put("Routing", cfg.optJSONObject("routing"))
             .put("Observatory", cfg.optJSONObject("observatory"))
@@ -84,12 +84,17 @@ data class Preferences(
 data class Status(val state: String = "Service unavailable", val name: String = "",
                   val startup: String = "", val error: String = "",
                   val geoAuto: Boolean? = null, val geoUpdating: Boolean = false,
-                  val geoUpdated: Long = 0, val geoError: String = "")
+                  val geoUpdated: Long = 0, val geoError: String = "",
+                  val subscriptionId: String? = null) {
+    internal val activeProfile: ConnectionProfile?
+        get() = if (state == "Connected" || state == "Connecting") ConnectionProfile(name, subscriptionId) else null
+}
 
 internal fun parseStatus(json: JSONObject) = Status(
     json.getString("State"), json.optString("Name"), json.optString("Startup"), json.optString("Error"),
     if (json.has("GeoAuto")) json.getBoolean("GeoAuto") else null,
-    json.optBoolean("GeoUpdating"), json.optLong("GeoUpdated"), json.optString("GeoError")
+    json.optBoolean("GeoUpdating"), json.optLong("GeoUpdated"), json.optString("GeoError"),
+    json.optString("SubscriptionID").ifBlank { null }
 )
 
 fun command(action: String, profile: JSONObject? = null, path: String = "/run/xrayt.sock"): Status {

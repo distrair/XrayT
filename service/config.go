@@ -12,6 +12,7 @@ import (
 type object = map[string]any
 type Profile struct {
 	Name             string
+	SubscriptionID   string
 	Outbounds        []object
 	Routing          object
 	Observatory      object
@@ -94,6 +95,9 @@ func validateSettings(v any) error {
 func config(p Profile) ([]byte, error) {
 	if len(p.Outbounds) == 0 {
 		return nil, errors.New("profile has no outbounds")
+	}
+	if len(p.SubscriptionID) > 512 {
+		return nil, errors.New("subscription ID too long")
 	}
 	if p.Name == "" || len(p.Name) > 512 {
 		return nil, errors.New("profile name must be 1–512 bytes")

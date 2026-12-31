@@ -62,6 +62,8 @@ internal fun Desktop(initial: Preferences? = null) {
     val scope = rememberCoroutineScope()
     val lock = remember { Mutex() }
     val sub = prefs.sub
+    val active = status.activeProfile != null
+    val header = connectionHeader(status.activeProfile, sub, prefs.index, "Choose a profile")
 
     fun save(next: Preferences) {
         runCatching { next.save() }.onSuccess { prefs = next }
@@ -115,8 +117,8 @@ internal fun Desktop(initial: Preferences? = null) {
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Label(prefs.raw?.let(::profileTitle) ?: "Choose a profile", true)
-                                Label(sub?.name.orEmpty())
+                                Label(header.name, true)
+                                Label(prefs.subs.firstOrNull { it.id == header.subscriptionId }?.name.orEmpty())
                             }
                             IconButton({ page = Page.Settings }, Modifier.semantics { contentDescription = "Settings" }) {
                                 val tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -132,7 +134,6 @@ internal fun Desktop(initial: Preferences? = null) {
                                 }
                             }
                         }
-                        val active = status.state in listOf("Connected","Connecting")
                         val available = status.state != "Service unavailable"
                         val connection = pending ?: ConnectionState.entries.find { it.name == status.state }
                             ?: ConnectionState.Disconnected
@@ -147,7 +148,6 @@ internal fun Desktop(initial: Preferences? = null) {
                             onClick = { control(if (active) "disconnect" else "connect") }
                         )
                         if (!available) Text("Install or start xrayt.service to connect.", style = MaterialTheme.typography.bodySmall)
-                        if (active && status.name != prefs.raw?.let(::profileTitle)) Label("Active · " + status.name)
                         if (status.error.isNotBlank() && status.error != message) {
                             ConnectionError(status.error)
                         }
@@ -170,7 +170,7 @@ internal fun Desktop(initial: Preferences? = null) {
                                 select = { id, index -> save(prefs.copy(id = id, index = index)) },
                                 wide = false,
                                 allowBulkPaste = true,
-                                vpnRunning = pending != null || status.state in listOf("Connected", "Connecting"),
+                                vpnRunning = pending != null || active,
                                 notify = { message = it }
                             )
                         }

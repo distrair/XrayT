@@ -31,7 +31,9 @@ class XrayVpnService : VpnService() {
         const val EXTRA_APP_MODE = "app.xrayt.APP_MODE"
         const val EXTRA_APPS = "app.xrayt.APPS"
 
-        val running = MutableStateFlow(false)
+        const val EXTRA_SUBSCRIPTION_ID = "app.xrayt.SUBSCRIPTION_ID"
+        const val EXTRA_PROFILE_NAME = "app.xrayt.PROFILE_NAME"
+        internal val activeProfile = MutableStateFlow<ConnectionProfile?>(null)
         val lastError = MutableStateFlow<String?>(null)
         private var envReady = false
         private val starting = AtomicBoolean(false)
@@ -46,7 +48,7 @@ class XrayVpnService : VpnService() {
     private val queryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_QUERY_STATE) {
-                broadcastState(running.value, lastError.value)
+                sendState(activeProfile.value, lastError.value)
             }
         }
     }
@@ -61,12 +63,17 @@ class XrayVpnService : VpnService() {
         )
     }
 
-    private fun broadcastState(isRunning: Boolean, err: String? = null) {
-        running.value = isRunning
+    private fun broadcastState(profile: ConnectionProfile?, err: String? = null) {
+        activeProfile.value = profile
         lastError.value = err
+        sendState(profile, err)
+    }
+
+    private fun sendState(profile: ConnectionProfile?, err: String?) {
         val intent = Intent(ACTION_STATE_CHANGED).apply {
             setPackage(packageName)
-            putExtra("running", isRunning)
+            putExtra(EXTRA_PROFILE_NAME, profile?.name)
+            putExtra(EXTRA_SUBSCRIPTION_ID, profile?.subscriptionId)
             putExtra("error", err)
         }
         sendBroadcast(intent)
@@ -90,6 +97,7 @@ class XrayVpnService : VpnService() {
 
     private data class VpnConfig(
         val rawConfig: String,
+        val subscriptionId: String?,
         val mode: AppMode,
         val apps: Set<String>
     )
@@ -100,14 +108,14 @@ class XrayVpnService : VpnService() {
             val modeStr = intent.getStringExtra(EXTRA_APP_MODE)
             val mode = modeStr?.let { runCatching { AppMode.valueOf(it) }.getOrNull() } ?: AppMode.BYPASS_SELECTED
             val appsList = intent.getStringArrayListExtra(EXTRA_APPS) ?: emptyList<String>()
-            return VpnConfig(rawFromIntent, mode, appsList.toSet())
+            return VpnConfig(rawFromIntent, intent.getStringExtra(EXTRA_SUBSCRIPTION_ID), mode, appsList.toSet())
         }
 
         val store = Store(this)
         val sub = store.loadSubs().firstOrNull { it.id == store.activeSub } ?: error("No subscription selected")
         val raw = sub.configs.getOrNull(store.activeIdx) ?: error("No config selected")
         check(hasConnectionData(raw)) { "Selected profile has no connection data" }
-        return VpnConfig(raw, store.mode, store.apps)
+        return VpnConfig(raw, sub.id, store.mode, store.apps)
     }
 
     private fun startVpn(intent: Intent?) {
@@ -159,7 +167,7 @@ class XrayVpnService : VpnService() {
             }
             synchronized(lifecycleLock) {
                 if (stopRequested.get()) return
-                broadcastState(true)
+                broadcastState(ConnectionProfile(profileTitle(config.rawConfig), config.subscriptionId))
             }
         } catch (e: Exception) {
             val errMsg = e.message ?: e.toString()
@@ -235,7 +243,7 @@ class XrayVpnService : VpnService() {
             }
             synchronized(xrayLock) { LibXray.invoke(req.toString()) }
         } catch (_: Throwable) {}
-        broadcastState(false, error)
+        broadcastState(null, error)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -259,7 +267,7 @@ class XrayVpnService : VpnService() {
                     }
                     synchronized(xrayLock) { LibXray.invoke(req.toString()) }
                 } catch (_: Throwable) {}
-                broadcastState(false, error)
+                broadcastState(null, error)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             } finally {

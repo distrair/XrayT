@@ -23,7 +23,8 @@ fun SubsTab(
     wide: Boolean
 ) {
     val ctx = LocalContext.current
-    val running by XrayVpnService.running.collectAsState()
+    val active by XrayVpnService.activeProfile.collectAsState()
+    val running = active != null
     ProfilesPane(subs, { updated, active ->
         if (selection != active) select(active.first, active.second)
         save(updated)

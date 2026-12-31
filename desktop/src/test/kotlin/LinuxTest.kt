@@ -10,6 +10,20 @@ class LinuxTest {
     private val raw = """{"remarks":"Amsterdam","inbounds":[{"tag":"old"}],"outbounds":[{"protocol":"vless"}],"routing":{"rules":[{"inboundTag":["old"],"outboundTag":"proxy"}]}}"""
     private val prefs = Preferences(subs = listOf(Subscription(name = "Europe", configs = listOf(raw,raw.replace("Amsterdam","Paris")))))
 
+    @Test fun serviceProfileOverridesSelection() {
+        val request = prefs.profile()
+        assertEquals(prefs.sub!!.id, request.getString("SubscriptionID"))
+        val status = org.json.JSONObject().put("Name", "Amsterdam").put("SubscriptionID", prefs.sub!!.id)
+        fun header(state: String) = connectionHeader(
+            parseStatus(status.put("State", state)).activeProfile, prefs.sub, 1, "Empty"
+        )
+        assertEquals(ConnectionProfile("Amsterdam", prefs.sub!!.id), header("Connecting"))
+        assertEquals(header("Connecting"), header("Connected"))
+        assertEquals("Paris", header("Disconnected").name)
+        status.remove("SubscriptionID")
+        assertEquals(ConnectionProfile("Amsterdam", null), header("Connected"))
+    }
+
     @Test fun subscriptionHealthChecks() {
         for (section in listOf("observatory", "burstObservatory")) {
             val config = org.json.JSONObject(raw)

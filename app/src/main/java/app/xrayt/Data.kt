@@ -4,6 +4,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+// Only display metadata crosses the service boundary on status updates.
+internal data class ConnectionProfile(val name: String, val subscriptionId: String?)
+
+internal fun connectionHeader(
+    active: ConnectionProfile?,
+    selected: Subscription?,
+    index: Int,
+    emptyTitle: String
+): ConnectionProfile {
+    if (active != null) return active
+    val raw = selected?.configs?.getOrNull(index)?.takeIf(::hasConnectionData)
+    return ConnectionProfile(raw?.let(::profileTitle) ?: emptyTitle, selected?.id)
+}
+
 enum class AppMode { PROXY_SELECTED, BYPASS_SELECTED }
 
 data class Subscription(

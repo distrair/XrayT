@@ -128,3 +128,20 @@ func TestProfileRules(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestActiveProfileStatus(t *testing.T) {
+	d := daemon{}
+	p := sample()
+	p.SubscriptionID = "europe"
+	if err := d.startCore(exec.Command("sleep", "10"), p); err != nil {
+		t.Fatal(err)
+	}
+	defer d.stop()
+	if d.Name != p.Name || d.SubscriptionID != p.SubscriptionID {
+		t.Fatal("missing active profile metadata")
+	}
+	d.stop()
+	if d.Name != "" || d.SubscriptionID != "" {
+		t.Fatal("stale profile after disconnect")
+	}
+}

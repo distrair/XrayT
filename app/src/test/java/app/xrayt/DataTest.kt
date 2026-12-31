@@ -8,6 +8,18 @@ import org.junit.Test
 class DataTest {
 
     @Test
+    fun headerFollowsTheTunnelUntilDisconnect() {
+        val active = ConnectionProfile("Paris", "europe")
+        val selected = Subscription(id = "asia", configs = listOf(
+            """{"remarks":"Tokyo","outbounds":[{"protocol":"vless"}]}"""
+        ))
+        assertEquals(active, connectionHeader(active, selected, 0, "Empty"))
+        assertEquals(active, connectionHeader(active, null, 0, "Empty"))
+        assertEquals(ConnectionProfile("Tokyo", "asia"), connectionHeader(null, selected, 0, "Empty"))
+        assertEquals(ConnectionProfile("Empty", null), connectionHeader(null, null, 0, "Empty"))
+    }
+
+    @Test
     fun subscriptionRoundTripSerialization() {
         val sub = Subscription(
             id = "test-id-123",

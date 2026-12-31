@@ -22,7 +22,7 @@ type request struct {
 	Profile Profile
 }
 type status struct {
-	State, Name, Startup, Error string
+	State, Name, SubscriptionID, Startup, Error string
 	geoStatus
 }
 type daemon struct {
@@ -51,6 +51,7 @@ func (d *daemon) stop() {
 	d.State = "Disconnected"
 	d.Error = ""
 	d.Name = ""
+	d.SubscriptionID = ""
 }
 
 func (d *daemon) handle(r request) error {
@@ -127,6 +128,7 @@ func (d *daemon) startCore(cmd *exec.Cmd, profile Profile) error {
 		return err
 	}
 	d.Name = profile.Name
+	d.SubscriptionID = profile.SubscriptionID
 	d.Error = ""
 	d.State = "Connecting"
 	d.deadline = time.Now().Add(30 * time.Second)

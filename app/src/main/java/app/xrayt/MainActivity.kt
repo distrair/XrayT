@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
         }
         val intent = Intent(this, XrayVpnService::class.java).apply {
             putExtra(XrayVpnService.EXTRA_RAW_CONFIG, raw)
+            putExtra(XrayVpnService.EXTRA_SUBSCRIPTION_ID, sub.id)
             putExtra(XrayVpnService.EXTRA_APP_MODE, store.mode.name)
             putStringArrayListExtra(XrayVpnService.EXTRA_APPS, ArrayList(store.apps))
         }
@@ -76,7 +77,9 @@ class MainActivity : ComponentActivity() {
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == XrayVpnService.ACTION_STATE_CHANGED) {
-                XrayVpnService.running.value = intent.getBooleanExtra("running", false)
+                XrayVpnService.activeProfile.value = intent.getStringExtra(XrayVpnService.EXTRA_PROFILE_NAME)?.let {
+                    ConnectionProfile(it, intent.getStringExtra(XrayVpnService.EXTRA_SUBSCRIPTION_ID))
+                }
                 XrayVpnService.lastError.value = intent.getStringExtra("error")
             }
         }
@@ -96,7 +99,7 @@ class MainActivity : ComponentActivity() {
             cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         } ?: false
         if (!hasVpn) {
-            XrayVpnService.running.value = false
+            XrayVpnService.activeProfile.value = null
         }
     }
 

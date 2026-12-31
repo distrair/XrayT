@@ -43,7 +43,8 @@ fun ConnectTab(
     scope: CoroutineScope,
     openApps: (() -> Unit)?
 ) {
-    val running by XrayVpnService.running.collectAsState()
+    val active by XrayVpnService.activeProfile.collectAsState()
+    val running = active != null
     val err by XrayVpnService.lastError.collectAsState()
     val ctx = LocalContext.current
     val reducedMotion = remember(ctx) { isReducedMotionEnabled(ctx) }
@@ -72,9 +73,9 @@ fun ConnectTab(
         onDispose(store.observeGeoUpdated { geoTs = it })
     }
     var geoBusy by remember { mutableStateOf(false) }
-    val sub = subs.firstOrNull { it.id == selection.first }
-    val config = sub?.configs?.getOrNull(selection.second)?.takeIf(::hasConnectionData)
-    val profileName = config?.let(::configName) ?: "No profile selected"
+    val selected = subs.firstOrNull { it.id == selection.first }
+    val header = connectionHeader(active, selected, selection.second, "No profile selected")
+    val sub = subs.firstOrNull { it.id == header.subscriptionId }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val compactHeight = maxHeight < 680.dp || err != null
@@ -85,10 +86,10 @@ fun ConnectTab(
             verticalArrangement = Arrangement.spacedBy(if (compactHeight) 10.dp else 16.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(profileName, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(header.name, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     sub?.name?.ifBlank { sub.url.ifBlank { "Imported profiles" } }
-                        ?: if (openApps != null) "Choose a profile" else "Choose a profile from Subscriptions",
+                        ?: if (running) "" else if (openApps != null) "Choose a profile" else "Choose a profile from Subscriptions",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
