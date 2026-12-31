@@ -51,7 +51,15 @@ dependencies {
 application { mainClass = "app.xrayt.MainKt" }
 tasks.withType<JavaExec> { systemProperty("jna.library.path", file("build/native")) }
 tasks.test { systemProperty("jna.library.path", file("build/native")) }
-distributions.main { contents { from("build/native/libXray.so") { into("lib") } } }
+// Use Android's complete launcher image for the window and the Linux desktop entry.
+val launcherIcon = file("../app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+tasks.processResources { from(launcherIcon) }
+distributions.main {
+    contents {
+        from(launcherIcon)
+        from("build/native/libXray.so") { into("lib") }
+    }
+}
 
 // The JetBrains forwarding jars have the same names as the AndroidX runtime
 // jars they depend on. Resolve directly to the implementations for installDist.

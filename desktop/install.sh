@@ -6,7 +6,7 @@ if [[ -f build.gradle.kts && -d build/install/xrayt ]]; then
     cd build/install/xrayt
 fi
 
-for file in bin/xrayt lib/xrayt.jar lib/libXray.so xrayt-service xrayt.desktop xrayt.service xrayt.socket app-routing.conf 49-xrayt-resolved.rules resolvectl; do
+for file in bin/xrayt lib/xrayt.jar lib/libXray.so xrayt-service ic_launcher.png xrayt.desktop xrayt.service xrayt.socket app-routing.conf 49-xrayt-resolved.rules resolvectl; do
     if [[ ! -s $file ]]; then
         echo "Incomplete XrayT package. Missing $PWD/$file" >&2
         echo "Run ./scripts/build-linux.sh from the repository root, or extract the entire Linux archive." >&2
@@ -38,6 +38,7 @@ install -d /opt/xrayt/{bin,lib}
 install -m755 bin/xrayt /opt/xrayt/bin/
 install -m644 lib/*.jar lib/libXray.so /opt/xrayt/lib/
 install -m755 xrayt-service /opt/xrayt/
+install -m644 ic_launcher.png /opt/xrayt/
 install -Dm755 resolvectl /opt/xrayt/libexec/resolvectl
 install -Dm644 49-xrayt-resolved.rules /etc/polkit-1/rules.d/49-xrayt-resolved.rules
 install -Dm644 xrayt.desktop /usr/share/applications/xrayt.desktop

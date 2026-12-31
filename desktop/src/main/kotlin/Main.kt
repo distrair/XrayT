@@ -18,11 +18,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.awt.Toolkit
 import java.io.File
+import javax.imageio.ImageIO
 
 fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "XrayT",
         state = rememberWindowState(width = 1000.dp, height = 680.dp)) {
-        window.minimumSize = java.awt.Dimension(740, 490)
+        LaunchedEffect(window) {
+            window.minimumSize = java.awt.Dimension(740, 490)
+            window.iconImage = ImageIO.read(checkNotNull(Thread.currentThread().contextClassLoader.getResource("ic_launcher.png")))
+        }
         Desktop()
     }
 }
