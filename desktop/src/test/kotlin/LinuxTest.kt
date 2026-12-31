@@ -10,6 +10,29 @@ class LinuxTest {
     private val raw = """{"remarks":"Amsterdam","inbounds":[{"tag":"old"}],"outbounds":[{"protocol":"vless"}],"routing":{"rules":[{"inboundTag":["old"],"outboundTag":"proxy"}]}}"""
     private val prefs = Preferences(subs = listOf(Subscription(name = "Europe", configs = listOf(raw,raw.replace("Amsterdam","Paris")))))
 
+    @Test fun subscriptionHealthChecks() {
+        for (section in listOf("observatory", "burstObservatory")) {
+            val config = org.json.JSONObject(raw)
+                .put(section, org.json.JSONObject("""{"subjectSelector":["node"]}"""))
+                .put("api", org.json.JSONObject())
+            val group = Subscription(configs = Fetcher.parse("[$config]"))
+            val request = Preferences(subs = listOf(group)).profile()
+            assertTrue(request.getJSONObject(section.replaceFirstChar { it.uppercase() })
+                .similar(config.getJSONObject(section)))
+            assertFalse(request.has("api"))
+            assertTrue(request.getJSONObject("Routing").toString().contains("tun-in"))
+        }
+    }
+
+    @Test fun hysteriaMask() {
+        val link = "hysteria2://testpassword@example.com:443?sni=example.com&obfs=salamander&obfs-password=testmask#Example"
+        val request = Preferences(subs = listOf(Subscription(configs = Fetcher.parse(link)))).profile()
+        val stream = request.getJSONArray("Outbounds").getJSONObject(0).getJSONObject("streamSettings")
+        val mask = stream.getJSONObject("finalmask").getJSONArray("udp").getJSONObject(0)
+        assertEquals("salamander", mask.getString("type"))
+        assertEquals("testmask", mask.getJSONObject("settings").getString("password"))
+    }
+
     @Test fun geoStatus() {
         val json = org.json.JSONObject("""{"State":"Connected","GeoAuto":false,"GeoUpdating":true,"GeoUpdated":1700000000000,"GeoError":"checksum mismatch"}""")
         val status = parseStatus(json)

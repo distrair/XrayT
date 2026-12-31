@@ -51,6 +51,8 @@ data class Preferences(
         return JSONObject().put("Name", profileTitle(source))
             .put("Outbounds", cfg.optJSONArray("outbounds") ?: JSONArray().put(cfg.getJSONObject("outbound")))
             .put("Routing", cfg.optJSONObject("routing"))
+            .put("Observatory", cfg.optJSONObject("observatory"))
+            .put("BurstObservatory", cfg.optJSONObject("burstObservatory"))
             .put("Apps", JSONArray(apps)).put("Mode", mode.name)
     }
 

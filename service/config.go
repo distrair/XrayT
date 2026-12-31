@@ -11,11 +11,13 @@ import (
 
 type object = map[string]any
 type Profile struct {
-	Name      string
-	Outbounds []object
-	Routing   object
-	Apps      []string
-	Mode      string
+	Name             string
+	Outbounds        []object
+	Routing          object
+	Observatory      object
+	BurstObservatory object
+	Apps             []string
+	Mode             string
 }
 
 // Allow only the standard assets in Xray's own data directory.
@@ -40,23 +42,32 @@ func validateSettings(v any) error {
 		for k, val := range x {
 			key := strings.ToLower(k)
 			switch key {
-			case "interface", "keylog", "masterkeylog", "certificates", "mark", "finalmask":
+			case "interface", "keylog", "masterkeylog", "certificates", "mark":
 				// Some subscription generators serialize unused options explicitly.
 				array, isArray := val.([]any)
-				obj, isObject := val.(object)
 				if val == nil || val == "" || (key == "mark" && val == float64(0)) ||
-					(key == "certificates" && isArray && len(array) == 0) || (key == "finalmask" && isObject && len(obj) == 0) {
+					(key == "certificates" && isArray && len(array) == 0) {
 					delete(x, k)
 					continue
 				}
 				return fmt.Errorf("the service does not allow %s", key)
-			case "downloadsettings":
-				if _, ok := val.(object); !ok && val != nil {
-					return errors.New("expected an object for downloadSettings")
+			case "finalmask", "downloadsettings":
+				if key == "finalmask" && val == "" {
+					delete(x, k)
+					continue
 				}
-			}
-			if strings.Contains(key, "file") || (strings.Contains(key, "path") && key != "path") {
-				return errors.New("external file or path option is not allowed")
+				if _, ok := val.(object); !ok && val != nil {
+					return fmt.Errorf("expected an object for %s", key)
+				}
+			case "script":
+				// Xray's noise mask can load and execute a Lua script.
+				return errors.New("subscription scripts are not allowed")
+			case "bbrprofile", "disablepathmtudiscovery", "path":
+				// QUIC tuning and transport paths are not filesystem options.
+			default:
+				if strings.Contains(key, "file") || strings.Contains(key, "path") {
+					return errors.New("external file or path option is not allowed")
+				}
 			}
 			if err := validateSettings(val); err != nil {
 				return err
@@ -144,8 +155,18 @@ func config(p Profile) ([]byte, error) {
 	tun := object{"name": "xrayt0", "gateway": []string{"172.29.254.1/30", "fd75:7872::1/126"},
 		"autoSystemRoutingTable": []string{"0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1"},
 		"autoOutboundsInterface": "auto", "autoSystemDnsToGateway": true}
-	return json.Marshal(object{"inbounds": []object{{"tag": "tun-in", "protocol": "tun", "settings": tun,
+	cfg := object{"inbounds": []object{{"tag": "tun-in", "protocol": "tun", "settings": tun,
 		"sniffing": object{"enabled": true, "destOverride": []string{"http", "tls", "quic"}}}},
 		"outbounds": out, "routing": route, "dns": object{"servers": []string{"1.1.1.1", "1.0.0.1"}},
-		"log": object{"loglevel": "error", "access": "none"}})
+		"log": object{"loglevel": "error", "access": "none"}}
+	// Balancers depend on these top-level sections even though they are declared in routing.
+	for key, section := range map[string]object{"observatory": p.Observatory, "burstObservatory": p.BurstObservatory} {
+		if section != nil {
+			if err := validateSettings(section); err != nil {
+				return nil, fmt.Errorf("%s: %w", key, err)
+			}
+			cfg[key] = section
+		}
+	}
+	return json.Marshal(cfg)
 }
