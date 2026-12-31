@@ -145,3 +145,44 @@ func TestActiveProfileStatus(t *testing.T) {
 		t.Fatal("stale profile after disconnect")
 	}
 }
+
+func TestStartupFollowsSuccessfulConnections(t *testing.T) {
+	t.Setenv("XRAYT_PROCESS_LOOKUP", "1")
+	d := daemon{file: t.TempDir() + "/startup.json"}
+	d.pending = sample()
+	d.connected()
+	d.stop()
+	if _, err := os.Stat(d.file); !os.IsNotExist(err) {
+		t.Fatal("saved while disabled")
+	}
+	other := sample()
+	other.Name = "other"
+	other.Mode = "BYPASS_SELECTED"
+	if err := d.handle(request{"enable", other}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want Profile) {
+		t.Helper()
+		var got Profile
+		data, err := os.ReadFile(d.file)
+		if err != nil || json.Unmarshal(data, &got) != nil || got.Name != want.Name || got.Mode != want.Mode || d.Startup != want.Name || d.LastUsed != want.Name {
+			t.Fatal("wrong startup profile or routing")
+		}
+	}
+	check(sample())
+	d.pending = other
+	d.coreExited(os.ErrInvalid)
+	check(sample())
+	d.pending = other
+	d.connected()
+	d.stop()
+	check(other)
+	if err := d.handle(request{Action: "disable"}); err != nil {
+		t.Fatal(err)
+	}
+	d.pending = sample()
+	d.connected()
+	if _, err := os.Stat(d.file); !os.IsNotExist(err) {
+		t.Fatal("recreated disabled startup")
+	}
+}

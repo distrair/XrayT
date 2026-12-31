@@ -74,7 +74,7 @@ internal fun Desktop(
     }
 
     suspend fun send(action: String) = lock.withLock {
-        val profile = if (action == "connect" || action == "enable") prefs.profile() else null
+        val profile = if (action == "connect" || (action == "enable" && status.lastUsed.isEmpty())) prefs.profile() else null
         val result = withContext(Dispatchers.IO) { runCatching { command(action, profile) }.getOrDefault(Status()) }
         // Command failures share the service's error field with persistent tunnel errors.
         status = if (action != "status" && action != "connect" && result.error.isNotBlank() && result.error != status.error) {
@@ -165,14 +165,14 @@ internal fun Desktop(
                                 }
                                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     val auto = status.startup.isNotBlank()
-                                    Toggle("Connect on system startup", auto, !busy && status.state != "Service unavailable" && (auto || prefs.raw != null)) {
+                                    Toggle("Connect on system startup", auto, !busy && status.state != "Service unavailable" && (auto || status.lastUsed.isNotEmpty() || prefs.raw != null)) {
                                         control(if (it) "enable" else "disable")
                                     }
-                                    Text(if (auto) "Startup profile · " + status.startup else
-                                        "Enabling saves the selected profile and routing in the system service for use before login.")
-                                    if (auto) OutlinedButton({ control("enable") }, enabled = prefs.raw != null && !busy) {
-                                        Text("Replace with current selection")
-                                    }
+                                    Text(when {
+                                        auto -> "Startup profile · ${status.startup}\nUpdates after each successful connection."
+                                        status.lastUsed.isNotEmpty() -> "Use the last connected profile and its routing before login · ${status.lastUsed}"
+                                        else -> "Start with the selected profile, then use the last connected profile and its routing."
+                                    })
                                     HorizontalDivider()
                                     var login by remember { mutableStateOf(launchesAtLogin()) }
                                     Toggle("Open XrayT at login", login, hasLauncher() || login) { enabled ->

@@ -22,16 +22,17 @@ type request struct {
 	Profile Profile
 }
 type status struct {
-	State, Name, SubscriptionID, Startup, Error string
+	State, Name, SubscriptionID, Startup, LastUsed, Error string
 	geoStatus
 }
 type daemon struct {
 	status
-	geo      geoStore
-	file     string
-	child    *exec.Cmd
-	done     chan error
-	deadline time.Time
+	geo           geoStore
+	file          string
+	child         *exec.Cmd
+	done          chan error
+	deadline      time.Time
+	pending, last Profile
 }
 
 func (d *daemon) stop() {
@@ -48,6 +49,7 @@ func (d *daemon) stop() {
 	d.geo.cleanup()
 	d.child = nil
 	d.done = nil
+	d.pending = Profile{}
 	d.State = "Disconnected"
 	d.Error = ""
 	d.Name = ""
@@ -72,7 +74,11 @@ func (d *daemon) handle(r request) error {
 		}
 		d.Startup = ""
 		return nil
-	case "connect", "enable":
+	case "enable":
+		if d.last.Name != "" {
+			r.Profile = d.last
+		}
+	case "connect":
 	default:
 		return errors.New("unknown command")
 	}
@@ -84,18 +90,7 @@ func (d *daemon) handle(r request) error {
 		return err
 	}
 	if r.Action == "enable" {
-		saved, err := json.Marshal(r.Profile)
-		if err != nil {
-			return err
-		}
-		if err = os.WriteFile(d.file+".tmp", saved, 0600); err != nil {
-			return err
-		}
-		if err = os.Rename(d.file+".tmp", d.file); err != nil {
-			return err
-		}
-		d.Startup = r.Profile.Name
-		return nil
+		return d.saveStartup(r.Profile)
 	}
 	if d.child != nil {
 		return errors.New("already running")
@@ -114,6 +109,34 @@ func (d *daemon) handle(r request) error {
 	return d.startCore(cmd, r.Profile)
 }
 
+func (d *daemon) saveStartup(profile Profile) error {
+	saved, err := json.Marshal(profile)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(d.file + ".tmp")
+	if err = os.WriteFile(d.file+".tmp", saved, 0600); err != nil {
+		return err
+	}
+	if err = os.Rename(d.file+".tmp", d.file); err != nil {
+		return err
+	}
+	d.Startup = profile.Name
+	return nil
+}
+
+func (d *daemon) connected() {
+	d.State = "Connected"
+	d.last = d.pending
+	d.pending = Profile{}
+	d.LastUsed = d.last.Name
+	if d.Startup != "" {
+		if err := d.saveStartup(d.last); err != nil {
+			d.Error = "Could not update the startup profile. The previous profile is still saved."
+		}
+	}
+}
+
 func (d *daemon) startCore(cmd *exec.Cmd, profile Profile) error {
 	output := new(diagnostic)
 	runtimeDir := os.Getenv("RUNTIME_DIRECTORY")
@@ -127,6 +150,7 @@ func (d *daemon) startCore(cmd *exec.Cmd, profile Profile) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	d.pending = profile
 	d.Name = profile.Name
 	d.SubscriptionID = profile.SubscriptionID
 	d.Error = ""
@@ -222,7 +246,7 @@ func main() {
 			}
 			if d.State == "Connecting" {
 				if _, err := net.InterfaceByName("xrayt0"); err == nil {
-					d.State = "Connected"
+					d.connected()
 				} else if time.Now().After(d.deadline) {
 					d.stop()
 					d.Error = "Timed out waiting for xrayt0"
