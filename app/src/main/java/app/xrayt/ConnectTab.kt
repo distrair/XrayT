@@ -3,13 +3,8 @@ package app.xrayt
 import android.content.Context
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.animation.*
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -19,14 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,13 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
-
-private enum class ConnectionState {
-    Disconnected,
-    Connecting,
-    Connected,
-    Disconnecting
-}
 
 private fun isReducedMotionEnabled(context: Context): Boolean = runCatching {
     val resolver = context.contentResolver
@@ -94,59 +76,6 @@ fun ConnectTab(
     val config = sub?.configs?.getOrNull(selection.second)?.takeIf(::hasConnectionData)
     val profileName = config?.let(::configName) ?: "No profile selected"
 
-    val colorEffectsSpec = if (reducedMotion) snap<Color>() else MaterialTheme.motionScheme.fastEffectsSpec()
-    val floatSpatialSpec = if (reducedMotion) snap<Float>() else MaterialTheme.motionScheme.fastSpatialSpec()
-    val dpSpatialSpec = if (reducedMotion) snap<Dp>() else MaterialTheme.motionScheme.fastSpatialSpec()
-    val intOffsetSpatialSpec = if (reducedMotion) snap<IntOffset>() else MaterialTheme.motionScheme.fastSpatialSpec()
-    val floatEffectsSpec = if (reducedMotion) snap<Float>() else MaterialTheme.motionScheme.fastEffectsSpec()
-
-    val targetContainer = when (connectionState) {
-        ConnectionState.Connected -> MaterialTheme.colorScheme.primary
-        ConnectionState.Connecting -> MaterialTheme.colorScheme.primaryContainer
-        ConnectionState.Disconnecting -> MaterialTheme.colorScheme.surfaceContainerHighest
-        ConnectionState.Disconnected -> MaterialTheme.colorScheme.secondaryContainer
-    }
-    val targetContent = when (connectionState) {
-        ConnectionState.Connected -> MaterialTheme.colorScheme.onPrimary
-        ConnectionState.Connecting -> MaterialTheme.colorScheme.onPrimaryContainer
-        ConnectionState.Disconnecting -> MaterialTheme.colorScheme.onSurfaceVariant
-        ConnectionState.Disconnected -> MaterialTheme.colorScheme.onSecondaryContainer
-    }
-
-    val buttonContainer by animateColorAsState(
-        targetValue = targetContainer,
-        animationSpec = colorEffectsSpec,
-        label = "connectionButtonContainer"
-    )
-    val buttonContent by animateColorAsState(
-        targetValue = targetContent,
-        animationSpec = colorEffectsSpec,
-        label = "connectionButtonContent"
-    )
-
-    val targetScale = when (connectionState) {
-        ConnectionState.Connected -> 1.04f
-        ConnectionState.Connecting, ConnectionState.Disconnecting -> 0.95f
-        ConnectionState.Disconnected -> 1.0f
-    }
-    val buttonScale by animateFloatAsState(
-        targetValue = targetScale,
-        animationSpec = floatSpatialSpec,
-        label = "connectionButtonScale"
-    )
-
-    val targetElevation = when (connectionState) {
-        ConnectionState.Connected -> 6.dp
-        ConnectionState.Connecting -> 1.dp
-        ConnectionState.Disconnecting -> 0.dp
-        ConnectionState.Disconnected -> 2.dp
-    }
-    val buttonElevation by animateDpAsState(
-        targetValue = targetElevation,
-        animationSpec = dpSpatialSpec,
-        label = "connectionButtonElevation"
-    )
-
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val compactHeight = maxHeight < 680.dp || err != null
         Column(
@@ -183,129 +112,22 @@ fun ConnectTab(
                 ),
                 contentAlignment = if (compactHeight || openApps != null) Alignment.Center else Alignment.BottomCenter
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 20.dp)
-                ) {
-                    val canInteract = connectionState == ConnectionState.Disconnected || connectionState == ConnectionState.Connected
-                    Button(
-                        onClick = {
-                            if (!canInteract) return@Button
-                            if (connectionState == ConnectionState.Connected) {
-                                transientState = ConnectionState.Disconnecting
-                                onDisconnect()
-                            } else {
-                                transientState = ConnectionState.Connecting
-                                onConnect()
-                            }
-                        },
-                        modifier = Modifier
-                            .size(if (compactHeight) 240.dp else 256.dp)
-                            .graphicsLayer {
-                                transformOrigin = TransformOrigin.Center
-                                scaleX = buttonScale
-                                scaleY = buttonScale
-                            },
-                        shape = CircleShape,
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = buttonElevation),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = buttonContainer,
-                            contentColor = buttonContent
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AnimatedContent(
-                                targetState = connectionState == ConnectionState.Connecting ||
-                                    connectionState == ConnectionState.Disconnecting,
-                                contentAlignment = Alignment.Center,
-                                transitionSpec = {
-                                    val transition = if (reducedMotion) {
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else {
-                                        fadeIn(animationSpec = floatEffectsSpec) togetherWith
-                                            fadeOut(animationSpec = floatEffectsSpec)
-                                    }
-                                    transition using null
-                                },
-                                label = "buttonIconTransition"
-                            ) { busy ->
-                                if (busy) {
-                                    LoadingIndicator(
-                                        modifier = Modifier.size(40.dp),
-                                        color = buttonContent
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Filled.PowerSettingsNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(40.dp)
-                                    )
-                                }
-                            }
-                            AnimatedContent(
-                                targetState = connectionState,
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
-                                transitionSpec = {
-                                    val transition = if (reducedMotion) {
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else {
-                                        (slideInVertically(animationSpec = intOffsetSpatialSpec) { it / 3 } +
-                                            fadeIn(animationSpec = floatEffectsSpec))
-                                            .togetherWith(
-                                                slideOutVertically(animationSpec = intOffsetSpatialSpec) { -it / 3 } +
-                                                    fadeOut(animationSpec = floatEffectsSpec)
-                                            )
-                                    }
-                                    transition using SizeTransform(clip = false)
-                                },
-                                label = "buttonLabelTransition"
-                            ) { state ->
-                                Text(
-                                    when (state) {
-                                        ConnectionState.Connected -> "Disconnect"
-                                        ConnectionState.Connecting -> "Connecting…"
-                                        ConnectionState.Disconnecting -> "Disconnecting…"
-                                        ConnectionState.Disconnected -> "Connect"
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                ConnectionControls(
+                    state = connectionState,
+                    reducedMotion = reducedMotion,
+                    buttonModifier = Modifier.size(if (compactHeight) 240.dp else 256.dp),
+                    spacing = if (compactHeight) 12.dp else 20.dp,
+                    powerIcon = { Icon(Icons.Filled.PowerSettingsNew, null, Modifier.size(40.dp)) },
+                    onClick = {
+                        if (connectionState == ConnectionState.Connected) {
+                            transientState = ConnectionState.Disconnecting
+                            onDisconnect()
+                        } else {
+                            transientState = ConnectionState.Connecting
+                            onConnect()
                         }
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AnimatedContent(
-                            targetState = connectionState,
-                            transitionSpec = {
-                                if (reducedMotion) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    (slideInVertically(animationSpec = intOffsetSpatialSpec) { it / 3 } + fadeIn(animationSpec = floatEffectsSpec))
-                                        .togetherWith(slideOutVertically(animationSpec = intOffsetSpatialSpec) { -it / 3 } + fadeOut(animationSpec = floatEffectsSpec))
-                                }
-                            },
-                            label = "statusTextTransition"
-                        ) { state ->
-                            Text(
-                                when (state) {
-                                    ConnectionState.Connected -> "Connected"
-                                    ConnectionState.Connecting -> "Connecting…"
-                                    ConnectionState.Disconnecting -> "Disconnecting…"
-                                    ConnectionState.Disconnected -> "Disconnected"
-                                },
-                                style = MaterialTheme.typography.titleLargeEmphasized
-                            )
-                        }
-                    }
-                }
+                )
             }
 
             if (openApps != null) {

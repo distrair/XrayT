@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package app.xrayt
 
 import androidx.compose.foundation.*
@@ -5,13 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,7 @@ fun main() = application {
     }
 }
 
+private enum class Operation { Ping, Refresh, Other }
 private enum class Page { Profiles, Settings, Apps }
 
 @Composable
@@ -55,7 +57,12 @@ internal fun Desktop(initial: Preferences? = null) {
     var status by remember { mutableStateOf(if (initial == null) Status() else Status("Disconnected", geoAuto = true)) }
     var page by remember { mutableStateOf(Page.Profiles) }
     var message by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    val reducedMotion = remember {
+        Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Gtk/EnableAnimations") == 0
+    }
+    var pending by remember { mutableStateOf<ConnectionState?>(null) }
+    var operation by remember { mutableStateOf<Operation?>(null) }
+    val busy = operation != null
     var adding by remember { mutableStateOf(false) }
     var pings by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
     val scope = rememberCoroutineScope()
@@ -77,23 +84,28 @@ internal fun Desktop(initial: Preferences? = null) {
             delay(1500)
         }
     }
-    fun task(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
+    fun task(kind: Operation = Operation.Other, block: suspend () -> Unit) {
+        if (operation != null) return
+        operation = kind
         message = ""
         scope.launch {
             try { block() }
             catch (e: Exception) { message = e.message ?: "Operation failed" }
             catch (e: LinkageError) { message = "Cannot load libXray. Rebuild the Linux distribution." }
-            finally { busy = false }
+            finally { operation = null }
         }
     }
     fun control(action: String) = task {
         val previous = status.error
-        send(action)
+        pending = when (action) {
+            "connect" -> ConnectionState.Connecting
+            "disconnect" -> ConnectionState.Disconnecting
+            else -> null
+        }
+        try { send(action) } finally { pending = null }
         if (action != "connect" && status.error != previous) message = status.error
     }
-    fun update(item: Subscription) = task {
+    fun update(item: Subscription) = task(if (item.id == sub?.id) Operation.Refresh else Operation.Other) {
         val configs = withContext(Dispatchers.IO) { Fetcher.fetch(item) }
         require(configs.isNotEmpty()) { "Subscription returned no profiles" }
         val next = item.copy(configs = configs, updatedAt = System.currentTimeMillis())
@@ -102,13 +114,13 @@ internal fun Desktop(initial: Preferences? = null) {
         else save(prefs.copy(subs = prefs.subs + next, id = next.id, index = 0))
     }
 
-    MaterialTheme(typography = remember { desktopTypography() }, colorScheme = if (prefs.dark) darkColorScheme(
+    MaterialExpressiveTheme(typography = remember { desktopTypography() }, colorScheme = if (prefs.dark) darkColorScheme(
         background = Color(0xff141218), surface = Color(0xff141218),
         primary = Color(0xffd0bcff), onPrimary = Color(0xff381e72)
     ) else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column {
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (operation == Operation.Other && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (message.isNotBlank()) Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(message, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     TextButton({ message = "" }) { Text("Dismiss") }
@@ -137,21 +149,18 @@ internal fun Desktop(initial: Preferences? = null) {
                         }
                         val active = status.state in listOf("Connected","Connecting")
                         val available = status.state != "Service unavailable"
-                        Button({ control(if (active) "disconnect" else "connect") },
-                            Modifier.fillMaxWidth(.85f).sizeIn(maxWidth = 266.dp).aspectRatio(1f).align(Alignment.CenterHorizontally),
-                            shape = CircleShape, enabled = !busy && available && (active || prefs.raw != null)) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                val tint = LocalContentColor.current
-                                Canvas(Modifier.padding(bottom = 12.dp).size(40.dp)) {
-                                    val unit = size.width / 24
-                                    drawArc(tint, -55f, 290f, false, Offset(3*unit,4*unit),
-                                        Size(18*unit,18*unit), style = Stroke(2*unit, cap = StrokeCap.Round))
-                                    drawLine(tint, Offset(center.x, 2*unit), Offset(center.x, center.y), 2*unit, StrokeCap.Round)
-                                }
-                                Text(if (active) "Disconnect" else "Connect", fontSize = 17.sp)
-                            }
-                        }
-                        Text(status.state, Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.titleLarge)
+                        val connection = pending ?: ConnectionState.entries.find { it.name == status.state }
+                            ?: ConnectionState.Disconnected
+                        ConnectionControls(
+                            state = connection,
+                            statusText = if (available) connection.status else status.state,
+                            reducedMotion = reducedMotion,
+                            buttonModifier = Modifier.fillMaxWidth(.85f).sizeIn(maxWidth = 266.dp).aspectRatio(1f),
+                            spacing = 14.dp,
+                            powerIcon = { PowerIcon() },
+                            enabled = !busy && available && (active || prefs.raw != null),
+                            onClick = { control(if (active) "disconnect" else "connect") }
+                        )
                         if (!available) Text("Install or start xrayt.service to connect.", style = MaterialTheme.typography.bodySmall)
                         if (active && status.name != prefs.raw?.let(::profileTitle)) Label("Active · " + status.name)
                         if (status.error.isNotBlank() && status.error != message) {
@@ -195,10 +204,10 @@ internal fun Desktop(initial: Preferences? = null) {
                                 Text("DNS uses Cloudflare via Xray. Startup settings take effect on service restart.")
                             }
                             Page.Apps -> Apps(prefs, ::save)
-                            Page.Profiles -> Profiles(prefs, busy, pings, ::save, { adding = true }, {
+                            Page.Profiles -> Profiles(prefs, operation, adding, pings, ::save, { adding = true }, {
                                 if (sub != null) update(sub)
                             }, {
-                                if (sub != null) task {
+                                if (sub != null) task(Operation.Ping) {
                                     val results = withContext(Dispatchers.IO) { XrayPinger.ping(sub.configs) }
                                     pings = sub.configs.zip(results.map { it.delayMs?.let { ms -> "$ms ms" } ?: "Failed" }).toMap()
                                 }
@@ -227,6 +236,17 @@ internal fun Desktop(initial: Preferences? = null) {
 private fun Label(value: String, title: Boolean = false) {
     Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis,
         style = if (title) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+internal fun PowerIcon() {
+    val tint = LocalContentColor.current
+    Canvas(Modifier.size(40.dp)) {
+        val unit = size.width / 24
+        drawArc(tint, -55f, 290f, false, Offset(3 * unit, 4 * unit),
+            Size(18 * unit, 18 * unit), style = Stroke(2 * unit, cap = StrokeCap.Round))
+        drawLine(tint, Offset(center.x, 2 * unit), Offset(center.x, center.y), 2 * unit, StrokeCap.Round)
+    }
 }
 
 @Composable
@@ -264,10 +284,9 @@ private fun GeoFiles(status: Status, enabled: Boolean, control: (String) -> Unit
                     }, style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton({ control("geo-update") }, enabled = enabled && supported && !status.geoUpdating) {
-                    Text("Update")
+                    if (status.geoUpdating) LoadingIndicator(Modifier.size(24.dp)) else Text("Update")
                 }
             }
-            if (status.geoUpdating) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (status.geoError.isNotBlank()) {
                 Text(status.geoError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -309,8 +328,9 @@ private fun Import(close: () -> Unit, submit: (String,String) -> Unit) {
 }
 
 @Composable
-private fun Profiles(prefs: Preferences, busy: Boolean, pings: Map<String,String>,
+private fun Profiles(prefs: Preferences, operation: Operation?, adding: Boolean, pings: Map<String,String>,
                      save: (Preferences) -> Unit, add: () -> Unit, update: () -> Unit, ping: () -> Unit) {
+    val busy = operation != null
     val sub = prefs.sub
     var menu by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf<String?>(null) }
@@ -353,8 +373,12 @@ private fun Profiles(prefs: Preferences, busy: Boolean, pings: Map<String,String
                 DropdownMenuItem({ Text("Remove group…") }, { menu = false; remove = true }, enabled = !busy)
             }
         }
-        OutlinedButton(ping, enabled = !busy) { Text("Ping all") }
-        if (!isLocalProfilesSub(sub)) OutlinedButton(update, enabled = !busy) { Text("Update") }
+        OutlinedButton(ping, enabled = !busy) {
+            if (operation == Operation.Ping) LoadingIndicator(Modifier.size(16.dp)) else Text("Ping all")
+        }
+        if (!isLocalProfilesSub(sub)) OutlinedButton(update, enabled = !busy) {
+            if (operation == Operation.Refresh) LoadingIndicator(Modifier.size(16.dp)) else Text("Update")
+        }
     }
     Box(Modifier.fillMaxSize()) {
         if (sub == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -368,37 +392,54 @@ private fun Profiles(prefs: Preferences, busy: Boolean, pings: Map<String,String
                 itemsIndexed(sub.configs) { i, raw ->
                     var options by remember(raw) { mutableStateOf(false) }
                     val selected = prefs.index == i
-                    val colors = MaterialTheme.colorScheme
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (selected) 32.dp else 12.dp))
-                        .background(if (selected) colors.secondaryContainer else colors.surfaceVariant.copy(alpha = .45f))
-                        .clickable { save(prefs.copy(id = sub.id, index = i)) }.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RadioButton(selected, null)
-                        Column(Modifier.weight(1f)) {
-                            Label(profileTitle(raw))
-                            Text(profileProtocolLabel(raw).orEmpty(), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Label(pings[raw].orEmpty())
-                        Box {
-                            IconButton({ options = true }) { Text("⋮", fontSize = 22.sp) }
-                            DropdownMenu(options, { options = false }) {
-                                DropdownMenuItem({ Text("Share profile…") }, { options = false; share = raw })
-                                DropdownMenuItem({ Text("Copy JSON") }, {
-                                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(raw), null)
-                                    options = false
-                                })
-                                DropdownMenuItem({ Text("Remove profile") }, {
-                                    options = false
-                                    save(prefs.replace(removeProfile(prefs.subs, sub.id, i)))
-                                }, enabled = !busy)
+                    SegmentedListItem(
+                        selected = selected,
+                        onClick = { save(prefs.copy(id = sub.id, index = i)) },
+                        shapes = ListItemDefaults.segmentedShapes(index = i, count = sub.configs.size),
+                        leadingContent = { RadioButton(selected, null) },
+                        supportingContent = { Label(profileProtocolLabel(raw).orEmpty()) },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Label(pings[raw].orEmpty())
+                                Box {
+                                    IconButton({ options = true }) { Text("⋮", fontSize = 22.sp) }
+                                    DropdownMenu(options, { options = false }) {
+                                        DropdownMenuItem({ Text("Share profile…") }, { options = false; share = raw })
+                                        DropdownMenuItem({ Text("Copy JSON") }, {
+                                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(raw), null)
+                                            options = false
+                                        })
+                                        DropdownMenuItem({ Text("Remove profile") }, {
+                                            options = false
+                                            save(prefs.replace(removeProfile(prefs.subs, sub.id, i)))
+                                        }, enabled = !busy)
+                                    }
+                                }
                             }
                         }
+                    ) {
+                        Label(profileTitle(raw))
                     }
                 }
             }
             VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
-            FloatingActionButton({ if (!busy) add() }, Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                Text("+", fontSize = 28.sp)
+            Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
+                ToggleFloatingActionButton(
+                    checked = adding,
+                    onCheckedChange = { if (!busy && it) add() },
+                    modifier = Modifier.semantics { contentDescription = "Add profiles" }
+                ) {
+                    val tint = LocalContentColor.current
+                    val angle = if (checkedProgress > .5f) 45f else 0f
+                    Canvas(Modifier.animateIcon(checkedProgress = { checkedProgress })) {
+                        rotate(angle) {
+                            val radius = size.minDimension * .34f
+                            val stroke = size.minDimension / 12
+                            drawLine(tint, center - Offset(radius, 0f), center + Offset(radius, 0f), stroke)
+                            drawLine(tint, center - Offset(0f, radius), center + Offset(0f, radius), stroke)
+                        }
+                    }
+                }
             }
         }
     }

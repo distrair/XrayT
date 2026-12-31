@@ -8,14 +8,15 @@ kotlin {
     jvmToolchain(17)
     sourceSets.main {
         kotlin.srcDir("../app/src/main/java")
-        kotlin.include("*.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt",
+        kotlin.include("*.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt", "app/xrayt/ConnectionControls.kt",
             "app/xrayt/Fetcher.kt", "app/xrayt/XrayPinger.kt", "app/xrayt/QrCode.kt")
     }
 }
 val arch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+val composeVersion = "1.13.0"
 dependencies {
-    implementation("org.jetbrains.compose.desktop:desktop-jvm-linux-$arch:1.9.3")
-    implementation("org.jetbrains.compose.material3:material3:1.9.0")
+    implementation("org.jetbrains.compose.desktop:desktop-jvm-linux-$arch:$composeVersion")
+    implementation("org.jetbrains.compose.material3:material3:$composeVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
     implementation("net.java.dev.jna:jna:5.17.0")
     implementation("org.json:json:20240303")
@@ -25,3 +26,14 @@ application { mainClass = "app.xrayt.MainKt" }
 tasks.withType<JavaExec> { systemProperty("jna.library.path", file("build/native")) }
 tasks.test { systemProperty("jna.library.path", file("build/native")) }
 distributions.main { contents { from("build/native/libXray.so") { into("lib") } } }
+
+// The JetBrains forwarding jars have the same names as the AndroidX runtime
+// jars they depend on. Resolve directly to the implementations for installDist.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        for (artifact in listOf("runtime", "runtime-saveable")) {
+            substitute(module("org.jetbrains.compose.runtime:$artifact"))
+                .using(module("androidx.compose.runtime:$artifact:$composeVersion"))
+        }
+    }
+}
