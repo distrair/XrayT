@@ -1,10 +1,10 @@
 # XrayT for Linux (experimental)
 
-XrayT uses a Compose Desktop window and a Go service supervising the system Xray executable. Closing the window leaves the tunnel running. One local account controls a **machine-wide** connection. Try it on a machine with local console access first. Live route restoration, DNS, uplink changes and per-process attribution still need testing. There is no kill switch.
+XrayT uses a Compose Desktop window and a Go service supervising a child process that loads the bundled XTLS/libXray library for VPN connections. The desktop app uses the same library for ping tests. Closing the window leaves the tunnel running. One local account controls a **machine-wide** connection. Try it on a machine with local console access first. Live route restoration, DNS, uplink changes and per-process attribution still need testing. There is no kill switch.
 
 ## Build and preview
 
-Install JDK 17 with desktop support, Go 1.22 or newer, curl, unzip, tar and a Linux desktop with fonts. From the repository root run
+Install JDK 17 with desktop support, Go 1.22 or newer with cgo, a C compiler and libc development headers, curl, unzip, tar and a Linux desktop with fonts. From the repository root run
 
 ```sh
 ./scripts/build-linux.sh
@@ -35,13 +35,13 @@ Download one matching package from the release. Replace the sample version and a
 | Fedora | `sudo dnf install ./xrayt-3.3.3-1.x86_64.rpm` | `aarch64` |
 | Arch Linux | `sudo pacman -U ./xrayt-3.3.3-1-x86_64.pkg.tar.zst` | `aarch64` |
 
-Before switching from the archive installer, follow the manual removal steps below to avoid file conflicts. Keep your user profiles. The packages require a graphical Java 17+ runtime. Install Xray-core separately and meet the service requirements below. Then run **`sudo /opt/xrayt/install.sh`** once from the account that should control the VPN. Add `--app-routing` only if you want the experimental permissions described below. Launch XrayT from the desktop menu. After upgrades, restart the service and reopen the app. Before uninstalling with the package manager, disable both startup options and disconnect. Private data is retained.
+Before switching from the archive installer, follow the manual removal steps below to avoid file conflicts. Keep your user profiles. The packages require a graphical Java 17+ runtime. Xray-core is included through libXray. Check the service requirements below. Then run **`sudo /opt/xrayt/install.sh`** once from the account that should control the VPN. Add `--app-routing` only if you want the experimental permissions described below. Launch XrayT from the desktop menu. After upgrades, restart the service and reopen the app. Before uninstalling with the package manager, disable both startup options and disconnect. Private data is retained.
 
 To build native packages locally, run `./scripts/build-linux.sh` first, then `./scripts/package-linux.sh v3.3.3` with nFPM 2.41.3, GNU ar and bsdtar on PATH. Packages go to `desktop/build/packages/`.
 
 ## Connect
 
-Use a systemd host with /dev/net/tun, systemd-resolved managing system DNS, /usr/bin/resolvectl, polkit, and Xray-core at /usr/bin/xray. Use Xray 26.12.22, the version used for config checks. The controller downloads its own Geo files. You can leave any distribution-provided copies installed.
+Use a systemd host with /dev/net/tun, systemd-resolved managing system DNS, /usr/bin/resolvectl and polkit. The Linux build tests configurations against the library pinned in `libxray.version` alongside Android. The controller downloads its own Geo files. You can leave any distribution-provided copies installed.
 
 For a manual installation from source, run these commands from the repository root as the account that should control the VPN. The first command checks the package files without changing the system.
 

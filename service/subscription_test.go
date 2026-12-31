@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
+	"os"
 	"strings"
 	"testing"
 )
@@ -58,10 +58,10 @@ func TestSensitiveFields(t *testing.T) {
 
 func checkCoreConfig(t *testing.T, data []byte) {
 	t.Helper()
-	if _, err := exec.LookPath("xray"); err != nil {
+	if os.Getenv("XRAYT_TEST_SERVICE") == "" {
 		return
 	}
-	cmd := exec.Command("xray", "run", "-test", "-format", "json", "-c", "stdin:")
+	cmd := testCoreCommand(t, "--test-core")
 	cmd.Stdin = bytes.NewReader(data)
 	if result, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(string(result))

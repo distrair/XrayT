@@ -101,7 +101,7 @@ func (d *daemon) handle(r request) error {
 	if _, err := net.InterfaceByName("xrayt0"); err == nil {
 		return errors.New("xrayt0 already exists")
 	}
-	cmd := exec.Command("/usr/bin/xray", "run", "-format", "json", "-c", "stdin:")
+	cmd := exec.Command("/proc/self/exe", "--core")
 	cmd.Stdin = bytes.NewReader(data)
 	if dir := d.geo.current.Dir; dir != "" {
 		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Join(d.geo.root, dir))
@@ -191,6 +191,13 @@ func (d *daemon) serve(c net.Conn) {
 }
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "--core" || os.Args[1] == "--test-core") {
+		if err := runCore(os.Args[1] == "--test-core"); err != nil {
+			log.SetFlags(0)
+			log.Fatal("Failed to start: " + err.Error())
+		}
+		return
+	}
 	f := os.NewFile(3, "systemd socket")
 	listener, err := net.FileListener(f)
 	if err != nil {

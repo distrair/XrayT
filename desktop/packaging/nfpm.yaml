@@ -7,7 +7,7 @@ maintainer: distrair <distrair@users.noreply.github.com>
 homepage: https://github.com/distrair/XrayT
 description: |
   XrayT graphical VPN client and systemd controller for Xray-core.
-  Install /usr/bin/xray and configure systemd-resolved, then run
+  Includes libXray. Configure systemd-resolved, then run
   sudo /opt/xrayt/install.sh from the desktop account that will control the VPN.
 license: LicenseRef-XrayT
 overrides:

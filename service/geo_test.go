@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -119,14 +118,14 @@ func TestManualGeoCommand(t *testing.T) {
 
 func TestGeoLive(t *testing.T) {
 	if os.Getenv("XRAYT_TEST_GEO") != "1" {
-		t.Skip("requires GitHub and Xray")
+		t.Skip("requires GitHub")
 	}
 	root := t.TempDir()
 	v, err := downloadGeo(root, geoClient, geoSource)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("xray", "run", "-test", "-format", "json", "-c", "stdin:")
+	cmd := testCoreCommand(t, "--test-core")
 	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Join(root, v.Dir))
 	cmd.Stdin = strings.NewReader(`{"outbounds":[{"protocol":"freedom","tag":"direct"}],"routing":{"rules":[{"domain":["geosite:google"],"outboundTag":"direct"},{"ip":["geoip:private"],"outboundTag":"direct"}]}}`)
 	if output, err := cmd.CombinedOutput(); err != nil {

@@ -10,10 +10,7 @@ import (
 )
 
 func TestStartupDiagnostic(t *testing.T) {
-	if _, err := exec.LookPath("xray"); err != nil {
-		t.Skip("requires Xray")
-	}
-	cmd := exec.Command("xray", "run", "-test", "-format", "json", "-c", "stdin:")
+	cmd := testCoreCommand(t, "--core")
 	cmd.Stdin = strings.NewReader(`{"outbounds":[{"protocol":"invalid-for-test"}]}`)
 	d := daemon{}
 	if err := d.startCore(cmd, sample()); err != nil {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"net"
 	"os"
@@ -33,13 +32,7 @@ func TestRouting(t *testing.T) {
 		if mode == "PROXY_SELECTED" && rules[1]["outboundTag"] != "xrayt-selected" {
 			t.Fatal(rules)
 		}
-		if _, err := exec.LookPath("xray"); err == nil {
-			cmd := exec.Command("xray", "run", "-test", "-format", "json", "-c", "stdin:")
-			cmd.Stdin = bytes.NewReader(data)
-			if result, err := cmd.CombinedOutput(); err != nil {
-				t.Fatal(string(result))
-			}
-		}
+		checkCoreConfig(t, data)
 	}
 }
 

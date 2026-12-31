@@ -29,7 +29,6 @@ if [[ $EUID != 0 || ! $uid =~ ^[1-9][0-9]*$ ]]; then
     echo "Run sudo ./install.sh from the desktop account that will control XrayT." >&2
     exit 1
 fi
-test -x /usr/bin/xray || { echo "Install Xray-core in /usr/bin first." >&2; exit 1; }
 test -c /dev/net/tun || { echo "Enable /dev/net/tun first." >&2; exit 1; }
 test -x /usr/bin/resolvectl || { echo "Install resolvectl first." >&2; exit 1; }
 command -v pkcheck >/dev/null || { echo "Install polkit to authorize per-link DNS changes." >&2; exit 1; }
