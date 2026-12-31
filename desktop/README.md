@@ -15,7 +15,7 @@ The standalone Gradle project uses the repository wrapper without loading the An
 
 ## Connect
 
-Use a systemd host with /dev/net/tun, systemd-resolved 240+ managing system DNS, resolvectl, and Xray-core at /usr/bin/xray. Use Xray 26.12.22, the version used for config checks. The controller downloads its own Geo files. You can leave any distribution-provided copies installed.
+Use a systemd host with /dev/net/tun, systemd-resolved managing system DNS, /usr/bin/resolvectl, polkit, and Xray-core at /usr/bin/xray. Use Xray 26.12.22, the version used for config checks. The controller downloads its own Geo files. You can leave any distribution-provided copies installed.
 
 After building, run these commands from the repository root as the account that should control the VPN. The first command checks the package files without changing the system.
 
@@ -42,6 +42,8 @@ If the check reports a missing `bin/xrayt`, rebuild or re-extract the full archi
 
 Profiles and credentials are stored in plaintext in the user's private XDG configuration file (normally ~/.config/xrayt/profiles.json). The optional startup copy lives in the service's private /var/lib/xrayt/startup.json. The service uses a dynamic account and a systemd socket at /run/xrayt.sock restricted to the installing UID. All programs running as that user can control the VPN.
 
+The installer adds `/etc/polkit-1/rules.d/49-xrayt-resolved.rules` so the XrayT system service can set DNS servers, domains and default-route status and revert those settings on `xrayt0` only. This requires polkit to expose the system unit and its NoNewPrivileges flag, and systemd-resolved to supply the interface name. If these details are unavailable the rule grants nothing. DNS setup failures stop the connection. The service passes the resolver error to the connection panel when available.
+
 ## Geo files
 
 On first start the service downloads geoip.dat and geosite.dat from the same [Loyalsoldier releases](https://github.com/Loyalsoldier/v2ray-rules-dat/releases) as Android. It keeps its own copies in `/var/lib/xrayt/geo/`. Both files must come from the same release and pass SHA-256 verification before either becomes active.
@@ -66,4 +68,4 @@ If Xray fails to start or exits unexpectedly, the connection panel keeps the las
 
 Use `systemctl status xrayt.service xrayt.socket` and `journalctl -u xrayt.service` to troubleshoot. Compare `ip route`, `ip -6 route` and `resolvectl status` before connecting, while connected and after disconnecting. Check both address families, LAN access, DNS, an invalid profile, restart recovery, and a selected and unselected program over TCP and UDP.
 
-Disable both startup preferences and disconnect before removing the installation. Stop and disable the service with `sudo systemctl disable --now xrayt.service`, then stop xrayt.socket. Remove the installed xrayt.service, xrayt.socket and optional app-routing.conf under /etc/systemd/system, /opt/xrayt and /usr/share/applications/xrayt.desktop. Run `sudo systemctl daemon-reload`. Remove the private profile data separately if no longer needed.
+Disable both startup preferences and disconnect before removing the installation. Stop and disable the service with `sudo systemctl disable --now xrayt.service`, then stop xrayt.socket. Remove the installed xrayt.service, xrayt.socket and optional app-routing.conf under /etc/systemd/system, /etc/polkit-1/rules.d/49-xrayt-resolved.rules, /opt/xrayt and /usr/share/applications/xrayt.desktop. Run `sudo systemctl daemon-reload`. Remove the private profile data separately if no longer needed.

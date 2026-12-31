@@ -1,0 +1,13 @@
+#!/bin/sh
+# Xray discards resolvectl's combined output. Preserve the first failure for
+# the controller, even if a subsequent rollback command also fails.
+if output=$(/usr/bin/resolvectl --no-ask-password "$@" 2>&1); then
+    printf '%s\n' "$output"
+else
+    code=$?
+    if [ -n "$output" ] && [ -n "$RUNTIME_DIRECTORY" ]; then
+        (set -C; printf '%s\n' "$output" > "$RUNTIME_DIRECTORY/resolver-error") 2>/dev/null
+    fi
+    printf '%s\n' "$output" >&2
+    exit "$code"
+fi

@@ -7,6 +7,9 @@ After=xrayt.socket network-online.target systemd-resolved.service
 [Service]
 ExecStart=/opt/xrayt/xrayt-service
 DynamicUser=yes
+RuntimeDirectory=xrayt
+RuntimeDirectoryMode=0700
+Environment=PATH=/opt/xrayt/libexec:/usr/bin:/bin
 StateDirectory=xrayt
 StateDirectoryMode=0700
 UMask=0077

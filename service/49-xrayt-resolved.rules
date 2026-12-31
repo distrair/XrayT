@@ -1,0 +1,14 @@
+// Allow only the controller's system unit to manage DNS on its own TUN.
+polkit.addRule(function(action, subject) {
+    if (subject.system_unit !== "xrayt.service" || !subject.no_new_privileges ||
+        action.lookup("interface") !== "xrayt0") {
+        return;
+    }
+    switch (action.id) {
+        case "org.freedesktop.resolve1.set-dns-servers":
+        case "org.freedesktop.resolve1.set-domains":
+        case "org.freedesktop.resolve1.set-default-route":
+        case "org.freedesktop.resolve1.revert":
+            return polkit.Result.YES;
+    }
+});

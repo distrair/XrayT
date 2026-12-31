@@ -115,6 +115,13 @@ func (d *daemon) handle(r request) error {
 
 func (d *daemon) startCore(cmd *exec.Cmd, profile Profile) error {
 	output := new(diagnostic)
+	runtimeDir := os.Getenv("RUNTIME_DIRECTORY")
+	if runtimeDir != "" {
+		output.resolverFile = filepath.Join(runtimeDir, "resolver-error")
+		if err := os.Remove(output.resolverFile); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
 	cmd.Stdout, cmd.Stderr = output, output
 	if err := cmd.Start(); err != nil {
 		return err

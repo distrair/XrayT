@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
+	"os"
 	"regexp"
 	"strings"
 )
@@ -10,9 +12,10 @@ import (
 // os/exec serializes writes when Stdout and Stderr share this writer. Keep
 // only a bounded diagnostic, never a log history or a Go panic stack.
 type diagnostic struct {
-	line   []byte
-	reason string
-	fatal  bool
+	resolverFile string
+	line         []byte
+	reason       string
+	fatal        bool
 }
 
 const lineLimit = 4096
@@ -73,6 +76,15 @@ func maskSettings(text string, v any) string {
 
 func (d *diagnostic) failure(exit error, profile Profile) error {
 	d.finishLine()
+	if d.resolverFile != "" && strings.Contains(d.reason, "resolvectl") {
+		if f, err := os.Open(d.resolverFile); err == nil {
+			data, err := io.ReadAll(io.LimitReader(f, lineLimit))
+			f.Close()
+			if detail := strings.TrimSpace(string(data)); err == nil && detail != "" {
+				d.reason = "Failed to configure DNS on xrayt0: " + detail
+			}
+		}
+	}
 	reason := privateText.ReplaceAllString(d.reason, "[hidden]")
 	for _, out := range profile.Outbounds {
 		reason = maskSettings(reason, out)

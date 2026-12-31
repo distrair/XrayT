@@ -6,7 +6,7 @@ if [[ -f build.gradle.kts && -d build/install/xrayt ]]; then
     cd build/install/xrayt
 fi
 
-for file in bin/xrayt lib/xrayt.jar lib/libXray.so xrayt-service xrayt.desktop xrayt.service xrayt.socket app-routing.conf; do
+for file in bin/xrayt lib/xrayt.jar lib/libXray.so xrayt-service xrayt.desktop xrayt.service xrayt.socket app-routing.conf 49-xrayt-resolved.rules resolvectl; do
     if [[ ! -s $file ]]; then
         echo "Incomplete XrayT package. Missing $PWD/$file" >&2
         echo "Run ./scripts/build-linux.sh from the repository root, or extract the entire Linux archive." >&2
@@ -25,6 +25,8 @@ if [[ $EUID != 0 || ! $uid =~ ^[1-9][0-9]*$ ]]; then
 fi
 test -x /usr/bin/xray || { echo "Install Xray-core in /usr/bin first." >&2; exit 1; }
 test -c /dev/net/tun || { echo "Enable /dev/net/tun first." >&2; exit 1; }
+test -x /usr/bin/resolvectl || { echo "Install resolvectl first." >&2; exit 1; }
+command -v pkcheck >/dev/null || { echo "Install polkit to authorize per-link DNS changes." >&2; exit 1; }
 systemctl is-active --quiet systemd-resolved || { echo "Configure systemd-resolved first." >&2; exit 1; }
 unit=/etc/systemd/system
 if [[ -f $unit/xrayt.socket ]] && ! grep -Fxq "SocketUser=$uid" "$unit/xrayt.socket"; then
@@ -36,6 +38,8 @@ install -d /opt/xrayt/{bin,lib}
 install -m755 bin/xrayt /opt/xrayt/bin/
 install -m644 lib/*.jar lib/libXray.so /opt/xrayt/lib/
 install -m755 xrayt-service /opt/xrayt/
+install -Dm755 resolvectl /opt/xrayt/libexec/resolvectl
+install -Dm644 49-xrayt-resolved.rules /etc/polkit-1/rules.d/49-xrayt-resolved.rules
 install -Dm644 xrayt.desktop /usr/share/applications/xrayt.desktop
 install -m644 xrayt.service "$unit/"
 sed "s/@UID@/$uid/" xrayt.socket > "$unit/xrayt.socket"
