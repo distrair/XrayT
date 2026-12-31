@@ -72,7 +72,7 @@ Standard external Geo references such as `ext:geosite.dat:google` and `ext:geoip
 
 **Experimental app routing** requires installing with `sudo ./install.sh --app-routing`. Xray reads /proc/PID/fd and /proc/PID/exe across user boundaries. This option grants the service and core CAP_SYS_PTRACE, a sensitive permission that can expose other processes' private data. The optional unit blocks debugging system calls but retains broad /proc access. Leave this option off unless you accept that exposure. Regular updates preserve an existing drop-in. To revoke it, clear app selections and replace or disable startup settings, remove /etc/systemd/system/xrayt.service.d/app-routing.conf, then reload systemd and restart the service.
 
-App routing lists executable paths from desktop entries. Use **Add executable** for helpers and launchers that do not identify the actual binary. Reconnect to apply changes. With no selections the profile decides routing. **Bypass selected** sends matches direct. **Proxy selected** sends matches to the first outbound and all other apps direct. Failed process lookups count as unmatched. DNS interception takes precedence. Do not rely on these rules for isolation.
+App routing lists executable paths from desktop entries. Use **Add executable** for helpers and launchers that do not identify the actual binary. Reconnect to apply changes. With no selections the profile decides routing. **Bypass** sends selected apps directly and lets other apps follow the profile’s rules. **Proxy** sends selected apps to the first outbound and all other apps directly. Failed process lookups count as unmatched. DNS interception takes precedence. Do not rely on these rules for isolation.
 
 ## Checks and removal
 

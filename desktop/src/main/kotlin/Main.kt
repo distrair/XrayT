@@ -4,14 +4,11 @@ package app.xrayt
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import kotlinx.coroutines.*
@@ -134,9 +131,9 @@ internal fun Desktop(
                         )
                     }
                     VerticalDivider()
-                    if (page == Page.Profiles) {
-                        Box(Modifier.weight(1f)) {
-                            ProfilesPane(
+                    Box(Modifier.weight(1f)) {
+                        when (page) {
+                            Page.Profiles -> ProfilesPane(
                                 subs = prefs.subs,
                                 save = { updated, selected ->
                                     val id = selected.first ?: sub?.id?.takeIf { old -> updated.any { it.id == old } }
@@ -149,35 +146,37 @@ internal fun Desktop(
                                 vpnRunning = pending != null || active,
                                 notify = ::notify
                             )
-                        }
-                    } else Column(Modifier.weight(1f).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton({ page = Page.Profiles }) { Text("← Back") }
-                            Text(if (page == Page.Settings) "Settings" else "App routing",
-                                style = MaterialTheme.typography.headlineSmall)
-                        }
-                        if (page == Page.Settings) {
-                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                val auto = status.startup.isNotBlank()
-                                Toggle("Connect on system startup", auto, !busy && status.state != "Service unavailable" && (auto || prefs.raw != null)) {
-                                    control(if (it) "enable" else "disable")
+                            Page.Apps -> Apps(prefs, ::save, ::notify) { page = Page.Profiles }
+                            Page.Settings -> Column(
+                                Modifier.fillMaxSize().padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton({ page = Page.Profiles }) { Text("← Back") }
+                                    Text("Settings", style = MaterialTheme.typography.headlineSmall)
                                 }
-                                Text(if (auto) "Startup profile · " + status.startup else
-                                    "Enabling saves the selected profile and routing in the system service for use before login.")
-                                if (auto) OutlinedButton({ control("enable") }, enabled = prefs.raw != null && !busy) {
-                                    Text("Replace with current selection")
+                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    val auto = status.startup.isNotBlank()
+                                    Toggle("Connect on system startup", auto, !busy && status.state != "Service unavailable" && (auto || prefs.raw != null)) {
+                                        control(if (it) "enable" else "disable")
+                                    }
+                                    Text(if (auto) "Startup profile · " + status.startup else
+                                        "Enabling saves the selected profile and routing in the system service for use before login.")
+                                    if (auto) OutlinedButton({ control("enable") }, enabled = prefs.raw != null && !busy) {
+                                        Text("Replace with current selection")
+                                    }
+                                    HorizontalDivider()
+                                    var login by remember { mutableStateOf(launchesAtLogin()) }
+                                    Toggle("Open XrayT at login", login, hasLauncher() || login) { enabled ->
+                                        runCatching { launchAtLogin(enabled) }.onSuccess { login = enabled }
+                                            .onFailure { notify("Could not change the login launcher.") }
+                                    }
+                                    Toggle("Dark theme", prefs.dark) { save(prefs.copy(dark = it)) }
+                                    Text("Closing XrayT leaves an active VPN connected.")
+                                    Text("DNS uses Cloudflare via Xray. Startup settings take effect on service restart.")
                                 }
-                                HorizontalDivider()
-                                var login by remember { mutableStateOf(launchesAtLogin()) }
-                                Toggle("Open XrayT at login", login, hasLauncher() || login) { enabled ->
-                                    runCatching { launchAtLogin(enabled) }.onSuccess { login = enabled }
-                                        .onFailure { notify("Could not change the login launcher.") }
-                                }
-                                Toggle("Dark theme", prefs.dark) { save(prefs.copy(dark = it)) }
-                                Text("Closing XrayT leaves an active VPN connected.")
-                                Text("DNS uses Cloudflare via Xray. Startup settings take effect on service restart.")
                             }
-                        } else Apps(prefs, ::save)
+                        }
                     }
                 }
                 if (busy && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -191,11 +190,6 @@ internal fun Desktop(
 }
 
 @Composable
-private fun Label(value: String) {
-    Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
 private fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
@@ -204,40 +198,45 @@ private fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, cha
 }
 
 @Composable
-private fun Apps(prefs: Preferences, save: (Preferences) -> Unit) {
+private fun Apps(
+    prefs: Preferences,
+    save: (Preferences) -> Unit,
+    notify: (String) -> Unit,
+    onBack: () -> Unit
+) {
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    val known by produceState(emptyMap<String,String>()) { value = withContext(Dispatchers.IO) { launchers() } }
-    Text("Experimental · Requires the optional app routing service configuration. Applies on reconnect. Leave empty to use profile rules.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppMode.entries.forEach { mode ->
-            FilterChip(prefs.mode == mode, { save(prefs.copy(mode = mode)) },
-                { Text(if (mode == AppMode.PROXY_SELECTED) "Proxy selected" else "Bypass selected") })
-        }
+    val known by produceState(emptyMap<String, String>()) {
+        value = withContext(Dispatchers.IO) { launchers() }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, label = { Text("Search apps") })
-        TextButton({
-            scope.launch {
-                val file = chooseFile("Select executable") ?: return@launch
-                if (file.isFile && file.canExecute()) {
-                    save(prefs.copy(apps = prefs.apps + file.canonicalPath))
+    val apps = remember(known, prefs.apps) {
+        (prefs.apps + known.keys).map { path -> AppInfo(path, known[path] ?: File(path).name) }
+    }
+    AppRoutingPane(
+        apps = apps,
+        mode = prefs.mode,
+        selected = prefs.apps,
+        onModeChange = { save(prefs.copy(mode = it)) },
+        onSelectionChange = { save(prefs.copy(apps = it)) },
+        onBack = onBack,
+        subtitle = "Experimental · Requires the optional app routing service configuration.",
+        routingNote = "Reconnect to apply changes. With no apps selected, profile rules apply.",
+        searchAction = {
+            TextButton(onClick = {
+                scope.launch {
+                    try {
+                        val file = chooseFile("Select executable") ?: return@launch
+                        if (file.isFile && file.canExecute()) {
+                            save(prefs.copy(apps = prefs.apps + file.canonicalPath))
+                        } else {
+                            notify("Choose an executable file.")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        notify("Could not add the executable.")
+                    }
                 }
-            }
-        }) { Text("Add executable…") }
-    }
-    val paths = (prefs.apps + known.keys).filter { it.contains(query,true) || known[it]?.contains(query,true) == true }
-    LazyColumn {
-        itemsIndexed(paths) { _, path ->
-            Row(Modifier.fillMaxWidth().clickable {
-                save(prefs.copy(apps = if (path in prefs.apps) prefs.apps - path else prefs.apps + path))
-            }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(path in prefs.apps, null, Modifier.padding(end = 12.dp))
-                Column {
-                    Label(known[path] ?: File(path).name)
-                    Label(path)
-                }
-            }
+            }) { Text("Add executable…") }
         }
-    }
+    )
 }
