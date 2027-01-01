@@ -59,6 +59,9 @@ private fun <T> request(url: String, read: (InputStream) -> T): T {
     } finally { connection.disconnect() }
 }
 
+internal fun <T> releaseDownload(asset: UpdateAsset, suffix: String = "", read: (InputStream) -> T): T =
+    request("https://github.com/$REPO/releases/download/${asset.tag}/${asset.name}$suffix", read)
+
 internal fun copyUpdate(input: InputStream, output: OutputStream?, asset: UpdateAsset, progress: (Int) -> Unit) {
     val hash = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(65536)
@@ -119,40 +122,47 @@ internal class Updates(
         status = if (show) "XrayT ${choices.first().tag} is available." else "XrayT is up to date."
     }
 
-    fun download(asset: UpdateAsset, root: File, validate: (File, UpdateAsset) -> Unit) =
-        runTask("Downloading…") {
-            ready = withContext(Dispatchers.IO) {
-                val directory = root.resolve(asset.tag)
-                directory.mkdirs()
-                val target = directory.resolve(asset.name)
-                if (target.exists()) {
-                    status = "Verifying saved download…"
-                    try {
-                        target.inputStream().use { copyUpdate(it, null, asset) {} }
-                    } catch (_: Exception) {
-                        error("Remove the invalid file at ${target.absolutePath} and try again.")
-                    }
-                    validate(target, asset)
-                    return@withContext target
-                }
-                val tmp = File.createTempFile("update", if (asset.name.endsWith(".apk")) ".apk" else ".part", directory)
-                val job = currentCoroutineContext().job
+    fun download(
+        asset: UpdateAsset,
+        root: File,
+        validate: (File, UpdateAsset) -> Unit = { _, _ -> },
+        onVerified: suspend (File) -> Unit = {}
+    ) = runTask("Downloading…") {
+        ready = null
+        val file = withContext(Dispatchers.IO) {
+            val directory = root.resolve(asset.tag)
+            directory.mkdirs()
+            val target = directory.resolve(asset.name)
+            if (target.exists()) {
+                status = "Verifying saved download…"
                 try {
-                    request("https://github.com/$REPO/releases/download/${asset.tag}/${asset.name}") { input ->
-                        tmp.outputStream().use { output ->
-                            copyUpdate(input, output, asset) {
-                                job.ensureActive()
-                                status = "Downloading… $it%"
-                            }
+                    target.inputStream().use { copyUpdate(it, null, asset) {} }
+                } catch (_: Exception) {
+                    error("Remove the invalid file at ${target.absolutePath} and try again.")
+                }
+                validate(target, asset)
+                return@withContext target
+            }
+            val tmp = File.createTempFile("update", if (asset.name.endsWith(".apk")) ".apk" else ".part", directory)
+            val job = currentCoroutineContext().job
+            try {
+                releaseDownload(asset) { input ->
+                    tmp.outputStream().use { output ->
+                        copyUpdate(input, output, asset) {
+                            job.ensureActive()
+                            status = "Downloading… $it%"
                         }
                     }
-                    validate(tmp, asset)
-                    java.nio.file.Files.move(tmp.toPath(), target.toPath())
-                    target
-                } finally { tmp.delete() }
-            }
-            status = "Download verified."
+                }
+                validate(tmp, asset)
+                java.nio.file.Files.move(tmp.toPath(), target.toPath())
+                target
+            } finally { tmp.delete() }
         }
+        ready = file
+        status = "Download verified."
+        onVerified(file)
+    }
 }
 
 @Composable

@@ -21,7 +21,7 @@ Release builds check GitHub for a newer stable XrayT version when you open the a
 
 On Android, tap **Install** and approve the system prompt. Android may first ask you to allow installs from XrayT. The APK must have the same package and signing identity and a higher version code. A debug installation usually has a different signature.
 
-On Linux, choose the same package format you originally installed. Find the verified file under `~/Downloads/XrayT/<tag>/`. Use **Open download** or follow the [Linux installation instructions](desktop/README.md) to finish the upgrade.
+On Linux, signed native packages choose the matching update automatically. Click **Update**, approve the administrator prompt and restart XrayT. The VPN service restarts during the upgrade. For first-time setup, upgrades from older versions and manual archive installs, see the [Linux installation instructions](desktop/README.md).
 
 some features are
 - hwid support (just type some random bullshit in the text field)

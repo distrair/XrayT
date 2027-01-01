@@ -7,20 +7,26 @@ maintainer: distrair <distrair@users.noreply.github.com>
 homepage: https://github.com/distrair/XrayT
 description: |
   XrayT graphical VPN client and systemd controller for Xray-core.
-  Includes libXray. Configure systemd-resolved, then run
-  sudo /opt/xrayt/install.sh from the desktop account that will control the VPN.
+  Includes libXray. Configure systemd-resolved and open XrayT to enable VPN control.
 license: LicenseRef-XrayT
 overrides:
   deb:
-    depends: [java17-runtime, systemd, systemd-resolved, polkitd, bash]
+    depends: [java17-runtime, systemd, systemd-resolved, polkitd, pkexec, bash]
   rpm:
     depends: [java >= 17, systemd, polkit, bash]
   archlinux:
     depends: [java-runtime>=17, systemd, polkit, bash]
+archlinux:
+  scripts:
+    postupgrade: ../../../packaging/postinstall.sh
 scripts:
   preremove: ../../../packaging/preremove.sh
   postinstall: ../../../packaging/postinstall.sh
 contents:
+  - src: ../../xrayt-admin
+    dst: /opt/xrayt/libexec/xrayt-admin
+  - src: ../../package-info
+    dst: /opt/xrayt/package-info
   - src: bin/xrayt
     dst: /opt/xrayt/bin/xrayt
   - src: lib/*

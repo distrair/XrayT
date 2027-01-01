@@ -5,6 +5,9 @@ on:
       tag_name:
         required: true
         type: string
+      public_key:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag_name:
@@ -59,6 +62,7 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Build and verify DEB, RPM and Arch packages
         env:
+          LINUX_UPDATE_PUBLIC_KEY: ${{ inputs.public_key }}
           TAG: ${{ inputs.tag_name || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
           sudo apt-get update

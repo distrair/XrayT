@@ -21,7 +21,18 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      public_key: ${{ steps.signing.outputs.public_key }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Export Linux verification key
+        id: signing
+        env:
+          LINUX_UPDATE_KEY: ${{ secrets.LINUX_UPDATE_KEY }}
+        run: |
+          key=$(./scripts/sign-linux.sh --public)
+          echo "public_key=$key" >> "$GITHUB_OUTPUT"
       - name: Compute App Version
         id: version
         env:
@@ -48,6 +59,7 @@ jobs:
     uses: ./.github/workflows/linux.yml
     with:
       tag_name: ${{ needs.version.outputs.tag }}
+      public_key: ${{ needs.version.outputs.public_key }}
 
   build:
     needs: version
@@ -152,6 +164,9 @@ jobs:
     needs: [version, build, linux]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: XrayT-${{ needs.version.outputs.tag }}
@@ -160,6 +175,11 @@ jobs:
           pattern: xrayt-linux-*
           merge-multiple: true
           path: linux
+      - name: Sign native Linux updates
+        env:
+          LINUX_UPDATE_KEY: ${{ secrets.LINUX_UPDATE_KEY }}
+          LINUX_UPDATE_PUBLIC_KEY: ${{ needs.version.outputs.public_key }}
+        run: ./scripts/sign-linux.sh linux
       - name: Attest Linux build provenance
         uses: actions/attest@v4
         with:
@@ -171,6 +191,7 @@ jobs:
           name: Release ${{ needs.version.outputs.tag }}
           files: |
             XrayT-${{ needs.version.outputs.tag }}.apk
+            linux/*.sig
             linux/*.deb
             linux/*.rpm
             linux/*.pkg.tar.zst

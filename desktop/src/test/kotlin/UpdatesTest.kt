@@ -28,6 +28,26 @@ class UpdatesTest {
         assertFails { apk("v4.1.0") }
     }
 
+    @Test fun nativePackageUsesOnlyInstalledFormat() {
+        for ((format, suffix) in mapOf("archlinux" to ".pkg.tar.zst", "deb" to ".deb", "rpm" to ".rpm")) {
+            val pkg = NativePackage(format, "v4.0.1", null)
+            assertTrue(pkg.assets("v4.10.0").single().endsWith(suffix))
+        }
+    }
+
+    @Test fun signatureBindsDigestAndPackageName() {
+        val pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val key = java.util.Base64.getEncoder().encodeToString(pair.public.encoded)
+        val asset = UpdateAsset("v4.10.0", "xrayt_4.10.0-1_amd64.deb", 3, digest)
+        val signer = java.security.Signature.getInstance("Ed25519")
+        signer.initSign(pair.private)
+        signer.update("$digest  ${asset.name}\n".toByteArray())
+        val signature = signer.sign()
+        verifySignature(key, asset, signature)
+        assertFails { verifySignature(key, asset.copy(name = "other.deb"), signature) }
+        assertFails { verifySignature(key, asset.copy(digest = "0".repeat(64)), signature) }
+    }
+
     @Test fun verifyBeforeOpening() {
         val asset = apk("v4.9.0").single()
         fun download(body: String): String {

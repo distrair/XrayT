@@ -26,7 +26,10 @@ fun main() = application {
             window.minimumSize = java.awt.Dimension(740, 490)
             window.iconImage = ImageIO.read(checkNotNull(Thread.currentThread().contextClassLoader.getResource("ic_launcher.png")))
         }
-        Desktop()
+        Desktop(restart = {
+            ProcessBuilder("/opt/xrayt/bin/xrayt").start()
+            exitApplication()
+        })
     }
 }
 
@@ -35,7 +38,8 @@ private enum class Page { Profiles, Settings, Apps }
 @Composable
 internal fun Desktop(
     initial: Preferences? = null,
-    snackbars: SnackbarHostState = remember { SnackbarHostState() }
+    snackbars: SnackbarHostState = remember { SnackbarHostState() },
+    restart: () -> Unit = {}
 ) {
     val loaded = remember { runCatching { initial ?: Preferences.load() } }
     if (loaded.isFailure) {
@@ -44,8 +48,11 @@ internal fun Desktop(
     }
     var prefs by remember { mutableStateOf(loaded.getOrThrow()) }
     val scope = rememberCoroutineScope()
+    val pkg = remember { if (initial == null) NativePackage.installed() else null }
+    var setup by remember { mutableStateOf(pkg != null && needsSetup()) }
     val updates = remember {
-        Updates(scope, BuildConfig::class.java.`package`.implementationVersion ?: "Development", ::linuxAssets)
+        val version = pkg?.tag ?: BuildConfig::class.java.`package`.implementationVersion ?: "Development"
+        Updates(scope, version) { tag -> pkg?.assets(tag) ?: linuxAssets(tag) }
     }
     LaunchedEffect(Unit) {
         if (initial == null && prefs.autoUpdates && updates.installed != "Development") updates.check()
@@ -116,7 +123,9 @@ internal fun Desktop(
         background = Color(0xff141218), surface = Color(0xff141218),
         primary = Color(0xffd0bcff), onPrimary = Color(0xff381e72)
     ) else lightColorScheme()) {
-        UpdateDialog(updates, File(System.getProperty("user.home"), "Downloads/XrayT"), "Open download") {
+        if (setup) NativeSetup { setup = false }
+        else if (pkg?.key != null) NativeUpdateDialog(pkg, updates, restart)
+        else UpdateDialog(updates, File(System.getProperty("user.home"), "Downloads/XrayT"), "Open download") {
             ProcessBuilder("xdg-open", it.absolutePath).start()
         }
         Surface(Modifier.fillMaxSize()) {
@@ -133,7 +142,8 @@ internal fun Desktop(
                             statusText = if (available) connection.status else status.state,
                             reducedMotion = reducedMotion,
                             enabled = !busy && available && (active || prefs.raw != null),
-                            error = if (!available) "Install or start xrayt.service to connect."
+                            error = if (!available && pkg != null) "Set up the VPN service in Settings."
+                                else if (!available) "Install or start xrayt.service to connect."
                                 else status.error,
                             geo = GeoFilesState(status.geoAuto, status.geoUpdated, status.geoUpdating,
                                 status.geoError, !busy && available),
@@ -168,6 +178,9 @@ internal fun Desktop(
                                 onBack = { page = Page.Profiles },
                                 backLabel = "Back to profiles"
                             ) {
+                                if (pkg != null && status.state == "Service unavailable") {
+                                    Button(onClick = { setup = true }) { Text("Set up VPN service") }
+                                }
                                 UpdateSettings(updates, prefs.autoUpdates) { save(prefs.copy(autoUpdates = it)) }
                                 val auto = status.startup.isNotBlank()
                                 val available = !busy && status.state != "Service unavailable"

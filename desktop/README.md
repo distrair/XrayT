@@ -35,9 +35,31 @@ Download one matching package from the release. Replace the sample version with 
 | Fedora | `sudo dnf install ./xrayt-3.3.3-1.x86_64.rpm` |
 | Arch Linux | `sudo pacman -U ./xrayt-3.3.3-1-x86_64.pkg.tar.zst` |
 
-Before switching from the archive installer, follow the manual removal steps below to avoid file conflicts. Keep your user profiles. The packages require a graphical Java 17+ runtime. Xray-core is included through libXray. Check the service requirements below. Then run **`sudo /opt/xrayt/install.sh`** once from the account that should control the VPN. Add `--app-routing` only if you want the experimental permissions described below. Launch XrayT from the desktop menu. After upgrades, restart the service and reopen the app. Before uninstalling with the package manager, disable both startup options and disconnect. Private data is retained.
+Before switching from the archive installer, follow the manual removal steps below to avoid file conflicts. Keep your user profiles. The packages require a graphical Java 17+ runtime, a Polkit authentication agent and the service prerequisites below.
 
-To build native packages locally, run `./scripts/build-linux.sh` first, then `./scripts/package-linux.sh v3.3.3` with nFPM 2.41.3, GNU ar and bsdtar on PATH. Packages go to `desktop/build/packages/`.
+Open XrayT from the desktop account that will control the VPN. Choose **Set up** and approve the administrator prompt. To retry, open **Settings → Set up VPN service**. Setup enables the service at boot and restricts control to this account. It refuses to take over another account’s socket. Experimental app routing remains a separate opt-in.
+
+### Upgrading
+
+For an existing native installation that predates graphical setup, install the first signed release over the old package using the same package manager. Keep the existing socket, settings and startup profile. Reopen XrayT. No repeat setup is needed if the service was configured already.
+
+For subsequent signed releases choose **Update** when prompted or check in **Settings → Updates**. The app selects the installed package format, downloads the file and verifies the release digest and Ed25519 signature. After Polkit approval the helper verifies a private copy and invokes apt-get, dnf or pacman. The package hook restarts the running service, interrupting any active VPN connection. Choose **Restart** to reopen the app. A configured startup profile can reconnect as the service starts. Archives and local packages built without a verification key use manual installation.
+
+Before uninstalling with the package manager, disable both startup options and disconnect. Private data is retained.
+
+### Building and signing
+
+Run `./scripts/build-linux.sh` first, then `./scripts/package-linux.sh v3.3.3` with nFPM 2.41.3, GNU ar and bsdtar on PATH. Packages go to `desktop/build/packages/`.
+
+Before the first signed release, create a dedicated Ed25519 private key using OpenSSL 3 and store its PEM contents as the GitHub Actions secret `LINUX_UPDATE_KEY`. For example, run these commands from a trusted maintainer machine with GitHub CLI access. Keep the key backed up outside the checkout.
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out "$HOME/xrayt-linux-update.pem"
+gh secret set LINUX_UPDATE_KEY --repo distrair/XrayT < "$HOME/xrayt-linux-update.pem"
+```
+
+Generate this key **once**. Replacing it breaks the update chain for installed packages. The release workflow embeds only the public key in each native package and publishes a detached `.sig` over the SHA-256 checksum line including the exact filename. The combined release workflow requires the secret. Pull requests and standalone Linux builds have no access to the private key.
 
 ## Connect
 
@@ -86,7 +108,7 @@ XrayT replaces inbound listeners, logging and DNS, and passes supported outbound
 
 Standard external Geo references such as `ext:geosite.dat:google` and `ext:geoip.dat:private` use the service-managed datasets once downloaded. Other external files, custom interfaces and unsupported protocols may fail validation. If a subscription fails, the service identifies the routing section or one-based outbound number without displaying credentials. Native TUN uses xrayt0, IPv4 and IPv6 split default routes and automatic outbound interface selection. DNS is sent to Xray via systemd-resolved with Cloudflare 1.1.1.1 and 1.0.0.1 upstreams. More specific routes, including LAN routes, can bypass the tunnel. There is no fallback for other resolver managers.
 
-**Experimental app routing** requires installing with `sudo ./install.sh --app-routing`. Xray reads /proc/PID/fd and /proc/PID/exe across user boundaries. This option grants the service and core CAP_SYS_PTRACE, a sensitive permission that can expose other processes' private data. The optional unit blocks debugging system calls but retains broad /proc access. Leave this option off unless you accept that exposure. Regular updates preserve an existing drop-in. To revoke it, clear app selections and reconnect or disable startup, remove /etc/systemd/system/xrayt.service.d/app-routing.conf, then reload systemd and restart the service.
+**Experimental app routing** requires `sudo /opt/xrayt/install.sh --app-routing` for native packages or `sudo ./install.sh --app-routing` from the extracted archive. Xray reads /proc/PID/fd and /proc/PID/exe across user boundaries. This option grants the service and core CAP_SYS_PTRACE, a sensitive permission that can expose other processes' private data. The optional unit blocks debugging system calls but retains broad /proc access. Leave this option off unless you accept that exposure. Regular updates preserve an existing drop-in. To revoke it, clear app selections and reconnect or disable startup, remove /etc/systemd/system/xrayt.service.d/app-routing.conf, then reload systemd and restart the service.
 
 App routing lists executable paths from desktop entries. Use **Add executable** for helpers and launchers that do not identify the actual binary. Reconnect to apply changes. With no selections the profile decides routing. **Bypass** sends selected apps directly and lets other apps follow the profile’s rules. **Proxy** sends selected apps to the first outbound and all other apps directly. Failed process lookups count as unmatched. DNS interception takes precedence. Do not rely on these rules for isolation.
 
