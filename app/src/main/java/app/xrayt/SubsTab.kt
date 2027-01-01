@@ -158,7 +158,7 @@ internal fun ProfilesPane(
     val (activeSub, activeIdx) = selection
     var busy by remember { mutableStateOf<String?>(null) }
     var pingingSub by remember { mutableStateOf<String?>(null) }
-    var pingResults by remember { mutableStateOf<Map<String, List<ProfilePing>>>(emptyMap()) }
+    var pingResults by remember { mutableStateOf<Map<String, List<State<ProfilePing?>>>>(emptyMap()) }
     val scope = rememberCoroutineScope()
     val latestSubs by rememberUpdatedState(subs)
     val latestSelection by rememberUpdatedState(selection)
@@ -434,8 +434,11 @@ internal fun ProfilesPane(
                                     scope.launch {
                                         pingingSub = s.id
                                         try {
-                                            val results = withContext(Dispatchers.IO) { XrayPinger.ping(s.configs) }
+                                            val results = List(s.configs.size) { mutableStateOf<ProfilePing?>(null) }
                                             pingResults = pingResults + (s.id to results)
+                                            XrayPinger.ping(s.configs) { index, result ->
+                                                results[index].value = result
+                                            }
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
@@ -596,7 +599,7 @@ internal fun ProfilesPane(
                                             }
                                         },
                                         trailingContent = {
-                                            val ping = pingResults[s.id]?.getOrNull(i)
+                                            val ping = pingResults[s.id]?.getOrNull(i)?.value
                                             var profileMenuExpanded by remember { mutableStateOf(false) }
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
