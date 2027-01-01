@@ -95,14 +95,16 @@ class ConnectionPaneTest {
 
     @Test fun phoneSettings() {
         val theme = mutableStateOf<Boolean?>(null)
+        val automatic = mutableStateOf(true)
+        lateinit var updates: Updates
         var closed = false
         val scene = ImageComposeScene(360, 720) {
             MaterialTheme {
                 Surface {
                     val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    val updates = androidx.compose.runtime.remember { Updates(scope, "v4.0.1", ::linuxAssets) }
+                    updates = androidx.compose.runtime.remember { Updates(scope, "v4.0.1", ::linuxAssets) }
                     SettingsPane(theme.value, { theme.value = it }, { closed = true }, "Back") {
-                        UpdateSettings(updates, true) {}
+                        UpdateSettings(updates, automatic.value) { automatic.value = it }
                     }
                 }
             }
@@ -112,16 +114,29 @@ class ConnectionPaneTest {
             scene.render(0L).close()
             for (frame in 1..60) {
                 scene.render(frame * 16_000_000L).close()
-                if (scene.nodes().any { it.hasText("Xray · $xrayVersion") }) break
+                if (scene.nodes().any { it.hasText(xrayVersion) }) break
             }
-            assertTrue(scene.nodes().any { it.hasText("Xray · $xrayVersion") })
-            assertTrue(scene.nodes().any { it.hasText("XrayT · v4.0.1") })
+            assertTrue(scene.nodes().any { it.hasText(xrayVersion) })
+            assertTrue(scene.nodes().any { it.hasText("v4.0.1") })
             scene.render(1_000_000_000L).use { File("build/preview-phone-settings.png").writeBytes(it.encodeToData()!!.bytes) }
             assertFalse(scene.nodes().any { it.hasText("Startup") || it.hasText("Connect on system startup") || it.hasText("Open XrayT at login") })
+            val startup = scene.nodes().single { it.hasText("Check GitHub at startup") }
+            assertEquals(Role.Switch, startup.config[SemanticsProperties.Role])
+            assertTrue(startup.config[SemanticsActions.OnClick].action!!.invoke())
+            assertFalse(automatic.value)
+            assertFalse(scene.nodes().any { it.hasText("View update") })
+            updates.choices = listOf(UpdateAsset("v4.0.2", "test.apk", 1, ""))
+            updates.status = "Update available"
+            scene.render(1_100_000_000L).close()
+            assertTrue(scene.nodes().any { it.hasText("Check for updates") && it.hasText(updates.status) })
+            val view = scene.nodes().single { it.hasText("View update") }
+            assertTrue(view.config[SemanticsActions.OnClick].action!!.invoke())
+            assertTrue(updates.show)
             for ((label, value) in listOf("Dark" to true, "Light" to false, "System" to null)) {
                 val row = scene.nodes().single { it.hasText(label) }
                 assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
                 assertEquals(value, theme.value)
+                assertEquals(Role.RadioButton, row.config[SemanticsProperties.Role])
             }
             val back = scene.nodes().single {
                 it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Back") == true

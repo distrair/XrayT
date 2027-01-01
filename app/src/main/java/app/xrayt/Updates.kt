@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package app.xrayt
 
 import androidx.compose.foundation.layout.*
@@ -5,7 +7,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -180,23 +184,37 @@ internal fun UpdateSettings(
     val coreVersion by produceState("…") {
         value = withContext(Dispatchers.IO) { xrayVersion }
     }
-    Text("Updates", style = MaterialTheme.typography.titleMedium)
-    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("XrayT · $appVersion")
-            Text("Xray · $coreVersion")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Check GitHub at startup", Modifier.weight(1f))
-                Switch(automatic, change)
-            }
-            if (updates.status.isNotEmpty()) Text(updates.status)
-            Row {
-                TextButton(onClick = { updates.check() }, enabled = !updates.busy) {
-                    Text("Check for updates")
-                }
-                if (updates.choices.isNotEmpty()) TextButton(onClick = { updates.show = true }) { Text("View") }
-            }
+    SettingsGroup("Updates") {
+        val count = if (updates.choices.isEmpty()) 2 else 3
+        SettingsSwitch("Check GitHub at startup", automatic, 0, count, change = change)
+        SegmentedListItem(
+            onClick = { updates.check() },
+            enabled = !updates.busy,
+            colors = settingsItemColors(),
+            shapes = ListItemDefaults.segmentedShapes(1, count),
+            supportingContent = if (updates.status.isEmpty()) null else ({ Text(updates.status) }),
+            leadingContent = { Icon(Icons.Filled.Refresh, contentDescription = null) }
+        ) { Text("Check for updates") }
+        if (updates.choices.isNotEmpty()) {
+            SegmentedListItem(
+                onClick = { updates.show = true },
+                colors = settingsItemColors(),
+                shapes = ListItemDefaults.segmentedShapes(2, count),
+                leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) }
+            ) { Text("View update") }
         }
+    }
+    SettingsGroup("Versions") {
+        SegmentedListItem(
+            colors = settingsItemColors(),
+            shapes = ListItemDefaults.segmentedShapes(0, 2),
+            trailingContent = { Text(appVersion) }
+        ) { Text("XrayT") }
+        SegmentedListItem(
+            colors = settingsItemColors(),
+            shapes = ListItemDefaults.segmentedShapes(1, 2),
+            trailingContent = { Text(coreVersion) }
+        ) { Text("Xray") }
     }
 }
 

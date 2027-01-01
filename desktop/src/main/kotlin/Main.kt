@@ -2,8 +2,6 @@
 
 package app.xrayt
 
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -178,24 +176,29 @@ internal fun Desktop(
                                 onBack = { page = Page.Profiles },
                                 backLabel = "Back to profiles"
                             ) {
-                                if (pkg != null && status.state == "Service unavailable") {
-                                    Button(onClick = { setup = true }) { Text("Set up VPN service") }
-                                }
-                                UpdateSettings(updates, prefs.autoUpdates) { save(prefs.copy(autoUpdates = it)) }
+                                val needsSetup = pkg != null && status.state == "Service unavailable"
                                 val auto = status.startup.isNotBlank()
                                 val available = !busy && status.state != "Service unavailable"
                                 var login by remember { mutableStateOf(launchesAtLogin()) }
-                                Text("Startup", style = MaterialTheme.typography.titleMedium)
-                                Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                                    Toggle("Connect on system startup", auto,
-                                        available && (auto || status.lastUsed.isNotEmpty() || prefs.raw != null)) {
+                                SettingsGroup("Startup") {
+                                    val count = if (needsSetup) 3 else 2
+                                    if (needsSetup) {
+                                        SegmentedListItem(
+                                            onClick = { setup = true },
+                                            colors = settingsItemColors(),
+                                            shapes = ListItemDefaults.segmentedShapes(0, count)
+                                        ) { Text("Set up VPN service") }
+                                    }
+                                    SettingsSwitch("Connect on system startup", auto, count - 2, count,
+                                        enabled = available && (auto || status.lastUsed.isNotEmpty() || prefs.raw != null)) {
                                         control(if (it) "enable" else "disable")
                                     }
-                                    Toggle("Open XrayT at login", login, hasLauncher() || login) { enabled ->
+                                    SettingsSwitch("Open XrayT at login", login, count - 1, count, enabled = hasLauncher() || login) { enabled ->
                                         runCatching { launchAtLogin(enabled) }.onSuccess { login = enabled }
                                             .onFailure { notify("Could not change the login launcher.") }
                                     }
                                 }
+                                UpdateSettings(updates, prefs.autoUpdates) { save(prefs.copy(autoUpdates = it)) }
                             }
                         }
                     }
@@ -207,18 +210,6 @@ internal fun Desktop(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
