@@ -43,7 +43,7 @@ Download one matching package from the release. Replace the sample version with 
 
 Before switching from the archive installer, follow the manual removal steps below to avoid file conflicts. Keep your user profiles. The packages require a graphical Java 17+ runtime, a Polkit authentication agent and the service prerequisites below.
 
-Open XrayT from the desktop account that will control the VPN. Choose **Set up** and approve the administrator prompt. To retry, open **Settings → Set up VPN service**. Setup enables the service at boot and restricts control to this account. It refuses to take over another account’s socket. App routing is enabled by default. Uncheck **Enable app routing** during setup to skip the extra process permissions described below.
+Open XrayT from the desktop account that will control the VPN. The setup dialog opens automatically on first launch. Choose **Set up** and approve the administrator prompt. If you choose **Later**, retry from **Settings → Set up VPN service** or reopen XrayT. The Settings action disappears once configured. It returns if the installed routing permissions are outdated or you select apps while routing is disabled. To reopen setup manually, run `/opt/xrayt/bin/xrayt --setup`. Setup enables the service at boot and restricts control to this account. It refuses to take over another account’s socket. App routing is enabled by default. Uncheck **Enable app routing** during setup to skip the extra process permissions described below.
 
 ### Upgrading
 
@@ -118,7 +118,7 @@ Standard external Geo references such as `ext:geosite.dat:google` and `ext:geoip
 
 Native package upgrades preserve the existing configuration. If your existing setup grants only `CAP_SYS_PTRACE`, repeat setup before reconnecting with selected apps. For a native package, open **Settings → Set up VPN service**, leave **Enable app routing** checked and approve setup. For an archive, rerun `sudo ./install.sh` from the extracted directory. The explicit `--app-routing` flag still works. Setup restarts the service and interrupts active connections.
 
-To disable app routing, clear app selections and refresh or disable any saved startup profile that uses them. Rerun setup with **Enable app routing** unchecked or run `sudo ./install.sh --no-app-routing` from the extracted archive. Pass that flag on subsequent archive installs to keep process lookup disabled.
+To disable app routing, clear app selections and refresh or disable any saved startup profile that uses them. For a native package, run `/opt/xrayt/bin/xrayt --setup` and uncheck **Enable app routing**. Alternatively, run `sudo ./install.sh --no-app-routing` from the extracted archive. Pass that flag on subsequent archive installs to keep process lookup disabled.
 
 App routing lists executable paths from desktop entries. Use **Add executable** for helpers and launchers that do not identify the actual binary. Reconnect to apply changes. With no selections the profile decides routing. **Bypass** sends selected apps directly and lets other apps follow the profile’s rules. **Proxy** sends selected apps to the first outbound and all other apps directly. Failed process lookups count as unmatched. DNS interception takes precedence. Do not rely on these rules for isolation.
 

@@ -10,6 +10,26 @@ class LinuxTest {
     private val raw = """{"remarks":"Amsterdam","inbounds":[{"tag":"old"}],"outbounds":[{"protocol":"vless"}],"routing":{"rules":[{"inboundTag":["old"],"outboundTag":"proxy"}]}}"""
     private val prefs = Preferences(subs = listOf(Subscription(name = "Europe", configs = listOf(raw,raw.replace("Amsterdam","Paris")))))
 
+    @Test fun setupActionTracksInstallationAndRoutingUpgrades() {
+        val units = Files.createTempDirectory("xrayt-units").toFile()
+        try {
+            assertEquals(ServiceSetup.Missing, ServiceSetup.detect(units))
+            assertTrue(ServiceSetup.detect(units).showAction(false))
+            units.resolve("xrayt.socket").createNewFile()
+            assertFalse(ServiceSetup.detect(units).showAction(false))
+            assertTrue(ServiceSetup.detect(units).showAction(true))
+            val routing = units.resolve("xrayt.service.d/app-routing.conf")
+            routing.parentFile.mkdirs()
+            routing.writeText("AmbientCapabilities=CAP_SYS_PTRACE")
+            assertTrue(ServiceSetup.detect(units).showAction(false))
+            routing.writeText("AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH")
+            assertFalse(ServiceSetup.detect(units).showAction(false))
+            assertFalse(ServiceSetup.detect(units).showAction(true))
+        } finally {
+            units.deleteRecursively()
+        }
+    }
+
     @Test fun serviceProfileOverridesSelection() {
         val request = prefs.profile()
         assertEquals(prefs.sub!!.id, request.getString("SubscriptionID"))

@@ -24,14 +24,14 @@ import java.awt.Toolkit
 import java.io.File
 import javax.imageio.ImageIO
 
-fun main() = application {
+fun main(args: Array<String>) = application {
     Window(onCloseRequest = ::exitApplication, title = "XrayT",
         state = rememberWindowState(width = 1000.dp, height = 680.dp)) {
         LaunchedEffect(window) {
             window.minimumSize = java.awt.Dimension(360, 490)
             window.iconImage = ImageIO.read(checkNotNull(Thread.currentThread().contextClassLoader.getResource("ic_launcher.png")))
         }
-        Desktop(restart = {
+        Desktop(requestSetup = "--setup" in args, restart = {
             ProcessBuilder("/opt/xrayt/bin/xrayt").start()
             exitApplication()
         })
@@ -68,6 +68,7 @@ private fun CompactNavigation(page: Page, navigate: (Page) -> Unit) {
 internal fun Desktop(
     initial: Preferences? = null,
     snackbars: SnackbarHostState = remember { SnackbarHostState() },
+    requestSetup: Boolean = false,
     restart: () -> Unit = {}
 ) {
     val loaded = remember { runCatching { initial ?: Preferences.load() } }
@@ -78,7 +79,8 @@ internal fun Desktop(
     var prefs by remember { mutableStateOf(loaded.getOrThrow()) }
     val scope = rememberCoroutineScope()
     val pkg = remember { if (initial == null) NativePackage.installed() else null }
-    var setup by remember { mutableStateOf(pkg != null && needsSetup()) }
+    var serviceSetup by remember { mutableStateOf(pkg?.let { ServiceSetup.detect() }) }
+    var setup by remember { mutableStateOf(pkg != null && (requestSetup || serviceSetup == ServiceSetup.Missing)) }
     val updates = remember {
         val version = pkg?.tag ?: BuildConfig::class.java.`package`.implementationVersion ?: "Development"
         Updates(scope, version) { tag -> pkg?.assets(tag) ?: linuxAssets(tag) }
@@ -151,7 +153,10 @@ internal fun Desktop(
         background = Color(0xff141218), surface = Color(0xff141218),
         primary = Color(0xffd0bcff), onPrimary = Color(0xff381e72)
     ) else lightColorScheme()) {
-        if (setup) NativeSetup { setup = false }
+        if (setup) NativeSetup(checkNotNull(serviceSetup)) {
+            serviceSetup = ServiceSetup.detect()
+            setup = false
+        }
         else if (pkg?.key != null) NativeUpdateDialog(pkg, updates, restart)
         else UpdateDialog(updates, File(System.getProperty("user.home"), "Downloads/XrayT"), "Open download") {
             ProcessBuilder("xdg-open", it.absolutePath).start()
@@ -214,8 +219,9 @@ internal fun Desktop(
                                 val available = !busy && status.state != "Service unavailable"
                                 var login by remember { mutableStateOf(launchesAtLogin()) }
                                 SettingsGroup("Startup") {
-                                    val count = if (pkg != null) 3 else 2
-                                    if (pkg != null) {
+                                    val showSetup = serviceSetup?.showAction(prefs.apps.isNotEmpty()) == true
+                                    val count = if (showSetup) 3 else 2
+                                    if (showSetup) {
                                         SegmentedListItem(
                                             onClick = { setup = true },
                                             colors = settingsItemColors(),

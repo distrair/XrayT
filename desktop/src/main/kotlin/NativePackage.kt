@@ -18,7 +18,27 @@ import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
 private const val ADMIN = "/opt/xrayt/libexec/xrayt-admin"
-private const val SOCKET = "/etc/systemd/system/xrayt.socket"
+internal enum class ServiceSetup {
+    Missing, OutdatedRouting, RoutingDisabled, Ready;
+
+    fun showAction(hasSelectedApps: Boolean) =
+        this == Missing || this == OutdatedRouting || (this == RoutingDisabled && hasSelectedApps)
+
+    companion object {
+        fun detect(units: File = File("/etc/systemd/system")): ServiceSetup {
+            if (!units.resolve("xrayt.socket").isFile) return Missing
+            val routing = units.resolve("xrayt.service.d/app-routing.conf")
+            if (!routing.isFile) return RoutingDisabled
+            val current = runCatching {
+                routing.useLines { lines ->
+                    lines.any { it.startsWith("AmbientCapabilities=") &&
+                        it.contains("CAP_SYS_PTRACE") && it.contains("CAP_DAC_READ_SEARCH") }
+                }
+            }.getOrDefault(false)
+            return if (current) Ready else OutdatedRouting
+        }
+    }
+}
 
 internal data class NativePackage(val format: String, val tag: String, val key: String?) {
     fun assets(version: String) = linuxAssets(version).filter {
@@ -66,11 +86,9 @@ internal fun verifySignature(key: String, asset: UpdateAsset, signature: ByteArr
     check(signature.size == 64 && verifier.verify(signature)) { "Invalid XrayT package signature." }
 }
 
-internal fun needsSetup() = !File(SOCKET).exists()
-
 @Composable
-internal fun NativeSetup(dismiss: () -> Unit) {
-    var appRouting by remember { mutableStateOf(true) }
+internal fun NativeSetup(state: ServiceSetup = ServiceSetup.Missing, dismiss: () -> Unit) {
+    var appRouting by remember { mutableStateOf(state != ServiceSetup.RoutingDisabled) }
     var running by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -90,7 +108,7 @@ internal fun NativeSetup(dismiss: () -> Unit) {
                     Text("Enable app routing", Modifier.padding(start = 12.dp))
                 }
                 Text("App routing lets the VPN service and Xray inspect processes across accounts and read files normally restricted by permissions (CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH).")
-                if (!needsSetup()) Text("Setup restarts the VPN service and interrupts active connections.")
+                if (state != ServiceSetup.Missing) Text("Setup restarts the VPN service and interrupts active connections.")
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
