@@ -16,6 +16,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 
 private data class NavItem(
@@ -60,58 +61,62 @@ internal fun Root(
         SubsTab(subs, save, selection, select, collapseHeader)
     }
 
-    if (settingsOpen) {
-        val closeSettings = { settingsOpen = false }
-        BackHandler(onBack = closeSettings)
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            SettingsPane(darkTheme, onThemeChange, closeSettings, backLabel = "Back") {
-                UpdateSettings(updates, automatic) {
-                    automatic = it
-                    store.autoUpdates = it
-                }
-            }
-        }
-        return
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val portrait = maxHeight > maxWidth
-        if (maxWidth >= 720.dp) {
-            val showApps = tab == 2
-            val showProfiles = { tab = 1 }
-            BackHandler(enabled = showApps, onBack = showProfiles)
-            Row(Modifier.safeDrawingPadding().widthIn(max = 1360.dp).fillMaxSize()) {
-                Box(Modifier.widthIn(min = 312.dp).fillMaxWidth(0.38f)) {
-                    connection { tab = if (showApps) 1 else 2 }
-                }
-                VerticalDivider(Modifier.padding(vertical = 16.dp))
-                Box(Modifier.weight(1f)) {
-                    if (showApps) AppsTab(store, showProfiles) else profiles(portrait)
-                }
-            }
-        } else {
-            NavigationSuiteScaffold(
-                navigationSuiteItems = {
-                    navItems.forEachIndexed { i, destination ->
-                        item(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = {
-                                Icon(
-                                    imageVector = if (tab == i) destination.selectedIcon else destination.unselectedIcon,
-                                    contentDescription = destination.label
-                                )
-                            },
-                            label = { Text(destination.label) }
-                        )
+    val context = LocalContext.current
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
+    val closeSettings = { settingsOpen = false }
+    BackHandler(enabled = settingsOpen, onBack = closeSettings)
+    SettingsTransition(settingsOpen, reducedMotion) { showingSettings ->
+        if (showingSettings) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                SettingsPane(darkTheme, onThemeChange, closeSettings, backLabel = "Back") {
+                    UpdateSettings(updates, automatic, BuildConfig.VERSION_NAME) {
+                        automatic = it
+                        store.autoUpdates = it
                     }
                 }
-            ) {
-                Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                    when (tab) {
-                        0 -> connection(null)
-                        1 -> profiles(portrait)
-                        else -> AppsTab(store)
+            }
+            return@SettingsTransition
+        }
+
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val portrait = maxHeight > maxWidth
+            if (maxWidth >= 720.dp) {
+                val showApps = tab == 2
+                val showProfiles = { tab = 1 }
+                BackHandler(enabled = showApps && !settingsOpen, onBack = showProfiles)
+                Row(Modifier.safeDrawingPadding().widthIn(max = 1360.dp).fillMaxSize()) {
+                    Box(Modifier.widthIn(min = 312.dp).fillMaxWidth(0.38f)) {
+                        connection { tab = if (showApps) 1 else 2 }
+                    }
+                    VerticalDivider(Modifier.padding(vertical = 16.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (showApps) AppsTab(store, showProfiles) else profiles(portrait)
+                    }
+                }
+            } else {
+                NavigationSuiteScaffold(
+                    navigationSuiteItems = {
+                        navItems.forEachIndexed { i, destination ->
+                            item(
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (tab == i) destination.selectedIcon else destination.unselectedIcon,
+                                        contentDescription = destination.label
+                                    )
+                                },
+                                label = { Text(destination.label) }
+                            )
+                        }
+                    }
+                ) {
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        when (tab) {
+                            0 -> connection(null)
+                            1 -> profiles(portrait)
+                            else -> AppsTab(store)
+                        }
                     }
                 }
             }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import libXray.LibXray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -165,12 +166,29 @@ internal class Updates(
     }
 }
 
+internal val xrayVersion by lazy {
+    runCatching {
+        val request = JSONObject().put("apiVersion", LibXray.LibXrayAPIVersion)
+            .put("method", "xrayVersion").put("payload", JSONObject())
+        JSONObject(LibXray.invoke(request.toString())).getJSONObject("data").getString("version")
+    }.getOrDefault("Unavailable")
+}
+
 @Composable
-internal fun UpdateSettings(updates: Updates, automatic: Boolean, change: (Boolean) -> Unit) {
+internal fun UpdateSettings(
+    updates: Updates,
+    automatic: Boolean,
+    appVersion: String = updates.installed,
+    change: (Boolean) -> Unit
+) {
+    val coreVersion by produceState("…") {
+        value = withContext(Dispatchers.IO) { xrayVersion }
+    }
     Text("Updates", style = MaterialTheme.typography.titleMedium)
     Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("XrayT · ${updates.installed}")
+            Text("XrayT · $appVersion")
+            Text("Xray · $coreVersion")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Check GitHub at startup", Modifier.weight(1f))
                 Switch(automatic, change)

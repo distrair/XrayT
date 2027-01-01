@@ -93,18 +93,56 @@ class ConnectionPaneTest {
         } finally { scene.close() }
     }
 
+    @Test fun settingsTransitionEntersAndReturns() {
+        val open = mutableStateOf(false)
+        val scene = ImageComposeScene(360, 720) {
+            MaterialTheme {
+                SettingsTransition(open.value, reducedMotion = false) { settings ->
+                    androidx.compose.material3.Text(if (settings) "Settings" else "Connect")
+                }
+            }
+        }
+        var time = 0L
+        fun advance(frames: Int) {
+            repeat(frames) { scene.render(time).close(); time += 16_000_000L }
+        }
+        try {
+            advance(2)
+            for (show in listOf(true, false)) {
+                open.value = show
+                advance(2)
+                for (label in listOf("Settings", "Connect")) assertTrue(scene.nodes().any { it.hasText(label) })
+                advance(65)
+                assertEquals(show, scene.nodes().any { it.hasText("Settings") })
+                assertEquals(!show, scene.nodes().any { it.hasText("Connect") })
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun phoneSettings() {
         val theme = mutableStateOf<Boolean?>(null)
         var closed = false
         val scene = ImageComposeScene(360, 720) {
             MaterialTheme {
                 Surface {
-                    SettingsPane(theme.value, { theme.value = it }, { closed = true }, "Back")
+                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                    val updates = androidx.compose.runtime.remember { Updates(scope, "v4.0.1", ::linuxAssets) }
+                    SettingsPane(theme.value, { theme.value = it }, { closed = true }, "Back") {
+                        UpdateSettings(updates, true) {}
+                    }
                 }
             }
         }
         try {
-            scene.render(0L).use { File("build/preview-phone-settings.png").writeBytes(it.encodeToData()!!.bytes) }
+            assertTrue(xrayVersion.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+""")))
+            scene.render(0L).close()
+            for (frame in 1..60) {
+                scene.render(frame * 16_000_000L).close()
+                if (scene.nodes().any { it.hasText("Xray · $xrayVersion") }) break
+            }
+            assertTrue(scene.nodes().any { it.hasText("Xray · $xrayVersion") })
+            assertTrue(scene.nodes().any { it.hasText("XrayT · v4.0.1") })
+            scene.render(1_000_000_000L).use { File("build/preview-phone-settings.png").writeBytes(it.encodeToData()!!.bytes) }
             assertFalse(scene.nodes().any { it.hasText("Startup") || it.hasText("Connect on system startup") || it.hasText("Open XrayT at login") })
             for ((label, value) in listOf("Dark" to true, "Light" to false, "System" to null)) {
                 val row = scene.nodes().single { it.hasText(label) }
