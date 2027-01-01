@@ -58,7 +58,7 @@ fi
 sed "s/@UID@/$uid/" xrayt.socket > "$unit/xrayt.socket"
 dropin="$unit/xrayt.service.d/app-routing.conf"
 if [[ $routing == yes ]]; then
-    echo "Enabling app routing with CAP_SYS_PTRACE for cross-user process lookup."
+    echo "App routing enables cross-user process inspection and file read access (CAP_SYS_PTRACE, CAP_DAC_READ_SEARCH)."
     install -Dm644 app-routing.conf "$dropin"
 else
     rm -f -- "$dropin"

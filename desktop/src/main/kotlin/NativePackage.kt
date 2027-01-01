@@ -89,7 +89,7 @@ internal fun NativeSetup(dismiss: () -> Unit) {
                     Checkbox(appRouting, onCheckedChange = null, enabled = !running)
                     Text("Enable app routing", Modifier.padding(start = 12.dp))
                 }
-                Text("App routing grants the VPN service and Xray permission to inspect processes across user accounts (CAP_SYS_PTRACE).")
+                Text("App routing lets the VPN service and Xray inspect processes across accounts and read files normally restricted by permissions (CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH).")
                 if (!needsSetup()) Text("Setup restarts the VPN service and interrupts active connections.")
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())

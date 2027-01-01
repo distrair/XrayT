@@ -5,6 +5,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -37,8 +39,7 @@ func TestRouting(t *testing.T) {
 }
 
 func TestStartup(t *testing.T) {
-	t.Setenv("XRAYT_PROCESS_LOOKUP", "1")
-	d := daemon{file: t.TempDir() + "/startup.json"}
+	d := daemon{processLookup: true, file: t.TempDir() + "/startup.json"}
 	p := sample()
 	if err := d.handle(request{"enable", p}); err != nil {
 		t.Fatal(err)
@@ -95,10 +96,39 @@ func TestValidation(t *testing.T) {
 }
 
 func TestRoutingRequiresProcessLookup(t *testing.T) {
-	t.Setenv("XRAYT_PROCESS_LOOKUP", "")
+	t.Setenv("XRAYT_PROCESS_LOOKUP", "1") // An old drop-in alone is insufficient.
 	d := daemon{file: t.TempDir() + "/startup.json"}
-	if err := d.handle(request{"enable", sample()}); err == nil {
-		t.Fatal("unexpected permission")
+	p := sample()
+	p.Mode = "BYPASS_SELECTED"
+	for _, action := range []string{"connect", "enable"} {
+		if err := d.handle(request{action, p}); err == nil || !strings.Contains(err.Error(), "app routing permissions") {
+			t.Fatalf("%s without process lookup: %v", action, err)
+		}
+	}
+	p.Apps = nil
+	if err := d.handle(request{"enable", p}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRoutingDropInPermissions(t *testing.T) {
+	for _, file := range []string{"xrayt.service", "app-routing.conf"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, setting := range []string{"AmbientCapabilities=", "CapabilityBoundingSet="} {
+			_, rest, found := strings.Cut(string(data), setting)
+			if !found {
+				t.Fatalf("%s missing %s", file, setting)
+			}
+			line, _, _ := strings.Cut(rest, "\n")
+			for _, capability := range []string{"CAP_SYS_PTRACE", "CAP_DAC_READ_SEARCH"} {
+				if slices.Contains(strings.Fields(line), capability) != (file == "app-routing.conf") {
+					t.Errorf("unexpected %s in %s %s", capability, file, setting)
+				}
+			}
+		}
 	}
 }
 
@@ -140,8 +170,7 @@ func TestActiveProfileStatus(t *testing.T) {
 }
 
 func TestStartupFollowsSuccessfulConnections(t *testing.T) {
-	t.Setenv("XRAYT_PROCESS_LOOKUP", "1")
-	d := daemon{file: t.TempDir() + "/startup.json"}
+	d := daemon{processLookup: true, file: t.TempDir() + "/startup.json"}
 	d.pending = sample()
 	d.connected()
 	d.stop()

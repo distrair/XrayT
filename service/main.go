@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const startup = "/var/lib/xrayt/startup.json"
@@ -27,6 +29,7 @@ type status struct {
 }
 type daemon struct {
 	status
+	processLookup bool
 	geo           geoStore
 	file          string
 	child         *exec.Cmd
@@ -56,6 +59,21 @@ func (d *daemon) stop() {
 	d.SubscriptionID = ""
 }
 
+// The core is exec'd as the dynamic service user. Check the permissions
+// it will inherit, including when an upgrade preserved an older drop-in.
+func hasProcessLookup() bool {
+	if os.Getenv("XRAYT_PROCESS_LOOKUP") != "1" {
+		return false
+	}
+	for _, cap := range []uintptr{unix.CAP_SYS_PTRACE, unix.CAP_DAC_READ_SEARCH} {
+		set, err := unix.PrctlRetInt(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_IS_SET, cap, 0, 0)
+		if err != nil || set != 1 {
+			return false
+		}
+	}
+	return true
+}
+
 func (d *daemon) handle(r request) error {
 	switch r.Action {
 	case "geo-update":
@@ -82,8 +100,8 @@ func (d *daemon) handle(r request) error {
 	default:
 		return errors.New("unknown command")
 	}
-	if len(r.Profile.Apps) > 0 && os.Getenv("XRAYT_PROCESS_LOOKUP") != "1" {
-		return errors.New("Run VPN service setup with app routing enabled or clear selected apps")
+	if len(r.Profile.Apps) > 0 && !d.processLookup {
+		return errors.New("Missing app routing permissions. Run VPN service setup again with app routing enabled or clear selected apps.")
 	}
 	data, err := config(r.Profile)
 	if err != nil {
@@ -205,7 +223,7 @@ func main() {
 	}
 	f.Close()
 	defer listener.Close()
-	d := daemon{file: startup, status: status{State: "Disconnected"}}
+	d := daemon{file: startup, processLookup: hasProcessLookup(), status: status{State: "Disconnected"}}
 	defer d.stop()
 	d.initGeo(filepath.Join(filepath.Dir(startup), "geo"))
 	signals := make(chan os.Signal, 1)

@@ -24,6 +24,13 @@ class LinuxTest {
         assertEquals(ConnectionProfile("Amsterdam", null), header("Connected"))
     }
 
+    @Test fun bypassPreservesExtractedAppImagePath() {
+        val path = "/home/example/Applications/.installed/helium/opt/helium/helium"
+        val request = prefs.copy(apps = setOf(path), mode = AppMode.BYPASS_SELECTED).profile()
+        assertEquals("BYPASS_SELECTED", request.getString("Mode"))
+        assertEquals(listOf(path), request.getJSONArray("Apps").toList())
+    }
+
     @Test fun subscriptionHealthChecks() {
         for (section in listOf("observatory", "burstObservatory")) {
             val config = org.json.JSONObject(raw)
