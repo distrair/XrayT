@@ -54,7 +54,7 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 tasks.jar {
-    manifest.attributes["Implementation-Version"] = providers.environmentVariable("APP_VERSION_NAME").orElse("Development").get()
+    manifest.attributes["Implementation-Version"] = providers.gradleProperty("appVersionName").orElse(providers.environmentVariable("APP_VERSION_NAME")).orElse("Development").get()
 }
 application { mainClass = "app.xrayt.MainKt" }
 tasks.withType<JavaExec> { systemProperty("jna.library.path", file("build/native")) }

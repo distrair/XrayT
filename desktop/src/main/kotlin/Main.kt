@@ -78,11 +78,11 @@ internal fun Desktop(
     }
     var prefs by remember { mutableStateOf(loaded.getOrThrow()) }
     val scope = rememberCoroutineScope()
-    val pkg = remember { if (initial == null) NativePackage.installed() else null }
+    val pkg = remember { if (initial == null) BuildConfig.nativePackage else null }
     var serviceSetup by remember { mutableStateOf(pkg?.let { ServiceSetup.detect() }) }
     var setup by remember { mutableStateOf(pkg != null && (requestSetup || serviceSetup == ServiceSetup.Missing)) }
     val updates = remember {
-        val version = pkg?.tag ?: BuildConfig::class.java.`package`.implementationVersion ?: "Development"
+        val version = if (initial == null) BuildConfig.appVersion else "Development"
         Updates(scope, version) { tag -> pkg?.assets(tag) ?: linuxAssets(tag) }
     }
     LaunchedEffect(Unit) {
