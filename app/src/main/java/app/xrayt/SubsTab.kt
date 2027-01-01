@@ -180,7 +180,7 @@ internal fun ProfilesPane(
                             "Enter one Xray-compatible URI"
                         }
                     }
-                    val parsed = Fetcher.parse(body)
+                    val parsed = if (fromPaste && allowBulkPaste) Fetcher.parsePastedUris(body) else Fetcher.parse(body)
                     if (singleUri) check(parsed.size == 1) { "URI must contain exactly one supported profile" }
                     check(parsed.any(::hasConnectionData)) { "No supported profiles found" }
                     parsed
@@ -771,6 +771,9 @@ internal fun ProfilesPane(
         }
     }
     if (importUriDialog) {
+        val invalidPaste = remember(importUriText, allowBulkPaste) {
+            allowBulkPaste && importUriText.isNotBlank() && !Fetcher.isUriPaste(importUriText)
+        }
         AlertDialog(
             onDismissRequest = { importUriDialog = false },
             title = { Text("Import Xray URI") },
@@ -779,10 +782,15 @@ internal fun ProfilesPane(
                     OutlinedTextField(
                         value = importUriText,
                         onValueChange = { importUriText = it },
-                        label = { Text(if (allowBulkPaste) "URI or JSON" else "URI") },
+                        label = { Text("URI") },
+                        isError = invalidPaste,
                         placeholder = { Text("vless://…") },
                         supportingText = {
-                            Text(if (allowBulkPaste) "Paste Xray JSON or one URI per line" else "Enter one Xray-compatible URI")
+                            Text(when {
+                                invalidPaste -> "Only URIs are accepted. For JSON, choose Import JSON file."
+                                allowBulkPaste -> "Paste one Xray-compatible URI per line"
+                                else -> "Enter one Xray-compatible URI"
+                            })
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = !allowBulkPaste,
@@ -792,7 +800,7 @@ internal fun ProfilesPane(
             },
             confirmButton = {
                 TextButton(
-                    enabled = importUriText.isNotBlank(),
+                    enabled = importUriText.isNotBlank() && !invalidPaste,
                     onClick = {
                         importProfiles(importUriText.trim(), fromPaste = true)
                     }

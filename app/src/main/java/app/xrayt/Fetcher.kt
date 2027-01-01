@@ -89,6 +89,14 @@ object Fetcher {
 
     private val shareLinkPattern = Regex("^[A-Za-z][A-Za-z0-9+.-]*://.+$")
 
+    internal fun isUriPaste(text: String): Boolean =
+        text.isNotBlank() && text.lineSequence().all { it.isBlank() || shareLinkPattern.matches(it.trim()) }
+
+    internal fun parsePastedUris(text: String): List<String> {
+        require(isUriPaste(text)) { "Enter one Xray-compatible URI per line" }
+        return convertShareLinks(text)
+    }
+
     private fun isShareLinkList(text: String): Boolean {
         val lines = text.lineSequence().map(String::trim).filter(String::isNotEmpty)
             .filterNot { it.startsWith("#") }.toList()

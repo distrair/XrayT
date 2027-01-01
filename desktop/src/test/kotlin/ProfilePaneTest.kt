@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.*
@@ -150,9 +151,22 @@ class ProfilePaneTest {
     @Test fun pasteProfiles() = withPane { pane, render ->
         pane.actions(true).click()
         render().named("Import Xray URI").click()
-        render().named("Paste Xray JSON or one URI per line")
+        render().named("Paste one Xray-compatible URI per line")
+        fun paste(text: String): List<SemanticsNode> {
+            val field = render().single { it.config.contains(SemanticsActions.SetText) }
+            assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(text)))
+            return render()
+        }
         val link = "vless://11111111-1111-4111-8111-111111111111@example.com:443?security=tls"
-        assertEquals(2, Fetcher.parse("$link#Paris\n$link#Berlin").size)
+        val invalid = paste(raw)
+        invalid.named("Only URIs are accepted. For JSON, choose Import JSON file.")
+        assertTrue(invalid.named("Import").config.contains(SemanticsProperties.Disabled))
+        val links = "$link#Paris\n$link#Berlin"
+        assertFalse(paste(links).named("Import").config.contains(SemanticsProperties.Disabled))
+        assertEquals(2, Fetcher.parsePastedUris(links).size)
+        for (text in listOf(raw, "[$raw,$raw]", "$link\n$raw", java.util.Base64.getEncoder().encodeToString(raw.toByteArray()))) {
+            assertFailsWith<IllegalArgumentException> { Fetcher.parsePastedUris(text) }
+        }
         assertEquals(2, Fetcher.parse("[$raw,$raw]").size)
     }
 
