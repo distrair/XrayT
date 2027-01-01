@@ -53,8 +53,8 @@ fun Root(
     val connection: @Composable ((() -> Unit)?) -> Unit = { openApps ->
         ConnectTab(store, subs, selection, onConnect, onDisconnect, scope, openApps) { settingsOpen = true }
     }
-    val profiles: @Composable (Boolean) -> Unit = { wide ->
-        SubsTab(subs, save, selection, select, wide)
+    val profiles: @Composable (Boolean) -> Unit = { collapseHeader ->
+        SubsTab(subs, save, selection, select, collapseHeader)
     }
 
     if (settingsOpen) {
@@ -67,6 +67,7 @@ fun Root(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val portrait = maxHeight > maxWidth
         if (maxWidth >= 720.dp) {
             val showApps = tab == 2
             val showProfiles = { tab = 1 }
@@ -77,7 +78,7 @@ fun Root(
                 }
                 VerticalDivider(Modifier.padding(vertical = 16.dp))
                 Box(Modifier.weight(1f)) {
-                    if (showApps) AppsTab(store, showProfiles) else profiles(true)
+                    if (showApps) AppsTab(store, showProfiles) else profiles(portrait)
                 }
             }
         } else {
@@ -101,7 +102,7 @@ fun Root(
                 Box(Modifier.fillMaxSize().statusBarsPadding()) {
                     when (tab) {
                         0 -> connection(null)
-                        1 -> profiles(false)
+                        1 -> profiles(portrait)
                         else -> AppsTab(store)
                     }
                 }

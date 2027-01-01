@@ -2,6 +2,8 @@ package app.xrayt
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -10,6 +12,35 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class)
 class ProfilePaneTest {
     private val raw = """{"remarks":"Paris","outbounds":[{"protocol":"vless"}]}"""
+
+    @Test fun portraitScrollHidesAndRestoresHeader() {
+        val group = Subscription(name = "Europe", configs = List(30) { raw })
+        val scene = ImageComposeScene(360, 720) {
+            ProfilesPane(listOf(group), { _, _ -> }, group.id to 0, { _, _ -> },
+                collapseHeader = true, vpnRunning = false) {}
+        }
+        var time = 0L
+        fun checkHeader(visible: Boolean) {
+            repeat(40) {
+                time += 20_000_000L
+                scene.render(time).close()
+            }
+            val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
+            nodes.named("Ping all")
+            for (label in listOf("Your profiles", "Europe")) {
+                assertEquals(visible, nodes.any { node ->
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+                }, label)
+            }
+        }
+        try {
+            checkHeader(true)
+            for (delta in listOf(4f, -4f)) {
+                scene.sendPointerEvent(PointerEventType.Scroll, Offset(150f, 450f), scrollDelta = Offset(0f, delta))
+                checkHeader(delta < 0f)
+            }
+        } finally { scene.close() }
+    }
 
     @Test fun profileFileRoundTrip() {
         val dir = Files.createTempDirectory("xrayt-profile").toFile()

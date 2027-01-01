@@ -20,7 +20,7 @@ fun SubsTab(
     save: (List<Subscription>) -> Unit,
     selection: Pair<String?, Int>,
     select: (String?, Int) -> Unit,
-    wide: Boolean
+    collapseHeader: Boolean
 ) {
     val ctx = LocalContext.current
     val active by XrayVpnService.activeProfile.collectAsState()
@@ -28,7 +28,7 @@ fun SubsTab(
     ProfilesPane(subs, { updated, active ->
         if (selection != active) select(active.first, active.second)
         save(updated)
-    }, selection, select, wide, running) { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+    }, selection, select, collapseHeader, running) { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
 }
 
 @Composable

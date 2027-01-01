@@ -146,7 +146,7 @@ internal fun Desktop(
                                 },
                                 selection = sub?.id to prefs.index,
                                 select = { id, index -> save(prefs.copy(id = id, index = index)) },
-                                wide = false,
+                                collapseHeader = false,
                                 allowBulkPaste = true,
                                 vpnRunning = pending != null || active,
                                 notify = ::notify

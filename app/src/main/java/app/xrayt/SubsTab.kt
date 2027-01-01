@@ -1,5 +1,8 @@
 package app.xrayt
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -13,7 +16,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
@@ -36,6 +38,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -119,7 +124,7 @@ internal fun ProfilesPane(
     save: (List<Subscription>, Pair<String?, Int>) -> Unit,
     selection: Pair<String?, Int>,
     select: (String?, Int) -> Unit,
-    wide: Boolean,
+    collapseHeader: Boolean,
     vpnRunning: Boolean,
     allowBulkPaste: Boolean = false,
     notify: (String) -> Unit
@@ -178,13 +183,16 @@ internal fun ProfilesPane(
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       Box(Modifier.widthIn(max = 840.dp).fillMaxHeight().fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Your profiles", style = MaterialTheme.typography.headlineSmall)
+            val title: @Composable () -> Unit = {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Your profiles", style = MaterialTheme.typography.headlineSmall)
+                }
             }
             if (subs.isEmpty()) {
+                title()
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center
@@ -340,44 +348,42 @@ internal fun ProfilesPane(
                         }
                     }
                 }
-                if (wide) {
-                    var expanded by remember { mutableStateOf(false) }
-                    Box(Modifier.padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { expanded = true }) {
-                            Text(
-                                tabTitle(subs[selectedTab]),
-                                Modifier.weight(1f, fill = false),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose subscription")
+                var headerVisible by remember(collapseHeader, subs[selectedTab]) { mutableStateOf(true) }
+                val scrollModifier = if (collapseHeader) {
+                    Modifier.nestedScroll(object : NestedScrollConnection {
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset {
+                            if (consumed.y < 0f) headerVisible = false
+                            if (consumed.y > 0f || available.y > 0f) headerVisible = true
+                            return Offset.Zero
                         }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            subs.forEachIndexed { index, sub ->
-                                DropdownMenuItem(
-                                    text = { Text(tabTitle(sub), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    onClick = {
-                                        expanded = false
-                                        scope.launch { pagerState.scrollToPage(index) }
-                                    }
-                                )
-                            }
+                    })
+                } else Modifier
+                AnimatedVisibility(
+                    visible = headerVisible,
+                    enter = expandVertically(expandFrom = Alignment.Top),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top)
+                ) {
+                    Column {
+                        title()
+                        if (subs.size <= 3) {
+                            PrimaryTabRow(
+                                selectedTabIndex = selectedTab,
+                                indicator = tabIndicator,
+                                tabs = tabsContent
+                            )
+                        } else {
+                            PrimaryScrollableTabRow(
+                                selectedTabIndex = selectedTab,
+                                edgePadding = 16.dp,
+                                indicator = tabIndicator,
+                                tabs = tabsContent
+                            )
                         }
                     }
-                } else if (subs.size <= 3) {
-                    PrimaryTabRow(
-                        selectedTabIndex = selectedTab,
-                        indicator = tabIndicator,
-                        tabs = tabsContent
-                    )
-                } else {
-                    PrimaryScrollableTabRow(
-                        selectedTabIndex = selectedTab,
-                        edgePadding = 16.dp,
-                        indicator = tabIndicator,
-                        tabs = tabsContent
-                    )
                 }
 
                 HorizontalPager(
@@ -543,7 +549,7 @@ internal fun ProfilesPane(
                             }
                         } else {
                             LazyColumn(
-                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                modifier = scrollModifier.fillMaxWidth().weight(1f),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
                                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                             ) {
