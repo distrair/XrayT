@@ -43,6 +43,13 @@ internal fun Desktop(
         return
     }
     var prefs by remember { mutableStateOf(loaded.getOrThrow()) }
+    val scope = rememberCoroutineScope()
+    val updates = remember {
+        Updates(scope, BuildConfig::class.java.`package`.implementationVersion ?: "Development", ::linuxAssets)
+    }
+    LaunchedEffect(Unit) {
+        if (initial == null && prefs.autoUpdates && updates.installed != "Development") updates.check()
+    }
     var status by remember { mutableStateOf(if (initial == null) Status() else Status("Disconnected", geoAuto = true)) }
     var page by remember { mutableStateOf(Page.Profiles) }
     val reducedMotion = remember {
@@ -50,7 +57,6 @@ internal fun Desktop(
     }
     var pending by remember { mutableStateOf<ConnectionState?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val lock = remember { Mutex() }
     val sub = prefs.sub
     val active = status.activeProfile != null
@@ -110,6 +116,9 @@ internal fun Desktop(
         background = Color(0xff141218), surface = Color(0xff141218),
         primary = Color(0xffd0bcff), onPrimary = Color(0xff381e72)
     ) else lightColorScheme()) {
+        UpdateDialog(updates, File(System.getProperty("user.home"), "Downloads/XrayT"), "Open download") {
+            ProcessBuilder("xdg-open", it.absolutePath).start()
+        }
         Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxSize()) {
@@ -159,6 +168,7 @@ internal fun Desktop(
                                 onBack = { page = Page.Profiles },
                                 backLabel = "Back to profiles"
                             ) {
+                                UpdateSettings(updates, prefs.autoUpdates) { save(prefs.copy(autoUpdates = it)) }
                                 val auto = status.startup.isNotBlank()
                                 val available = !busy && status.state != "Service unavailable"
                                 var login by remember { mutableStateOf(launchesAtLogin()) }

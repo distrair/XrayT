@@ -32,6 +32,10 @@ class Store(ctx: Context) {
             .apply()
     }
 
+    var autoUpdates: Boolean
+        get() = sp.getBoolean("autoUpdates", true)
+        set(value) = sp.edit().putBoolean("autoUpdates", value).apply()
+
     var mode: AppMode
         get() = runCatching { AppMode.valueOf(sp.getString("mode", AppMode.BYPASS_SELECTED.name)!!) }
             .getOrDefault(AppMode.BYPASS_SELECTED)

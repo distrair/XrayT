@@ -48,6 +48,8 @@ jobs:
           cache: false
       - run: node service/resolved-rule.test.js
       - run: ./scripts/build-linux.sh
+        env:
+          APP_VERSION_NAME: ${{ inputs.tag_name || (github.ref_type == 'tag' && github.ref_name) || 'Development' }}
       - name: Install pinned nFPM
         working-directory: ${{ runner.temp }}
         run: |

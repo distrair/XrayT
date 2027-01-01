@@ -17,6 +17,16 @@ private val stateFile = configDir.resolve("profiles.json")
 private val autostart = configDir.parentFile.resolve("autostart/xrayt.desktop")
 private val launcher = File("/usr/share/applications/xrayt.desktop")
 
+internal fun linuxAssets(tag: String): List<String> {
+    val version = tag.removePrefix("v")
+    val arm = System.getProperty("os.arch") == "aarch64"
+    val rpm = if (arm) "aarch64" else "x86_64"
+    val deb = if (arm) "arm64" else "amd64"
+    val archive = if (arm) "arm64" else "x64"
+    return listOf("xrayt_${version}-1_$deb.deb", "xrayt-$version-1.$rpm.rpm",
+        "xrayt-$version-1-$rpm.pkg.tar.zst", "xrayt-linux-$archive.tar.gz")
+}
+
 internal fun hasLauncher() = launcher.isFile
 internal fun launchesAtLogin() = autostart.isFile
 
@@ -42,7 +52,8 @@ data class Preferences(
     val index: Int = 0,
     val apps: Set<String> = emptySet(),
     val mode: AppMode = AppMode.BYPASS_SELECTED,
-    val dark: Boolean = true
+    val dark: Boolean = true,
+    val autoUpdates: Boolean = true
 ) {
     val sub get() = subs.find { it.id == id } ?: subs.firstOrNull()
     val raw get() = sub?.configs?.getOrNull(index)
@@ -62,6 +73,7 @@ data class Preferences(
     fun save(file: File = stateFile) {
         val json = JSONObject().put("subs", JSONArray(subs.map { it.toJson() }))
             .put("id", id).put("index", index).put("apps", JSONArray(apps)).put("mode", mode.name).put("dark", dark)
+            .put("autoUpdates", autoUpdates)
         val dir = file.parentFile.toPath()
         Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
         writePrivateJson(file, json.toString())
@@ -76,7 +88,7 @@ data class Preferences(
             return Preferences(List(list.length()) { Subscription.fromJson(list.getJSONObject(it))!! },
                 json.optString("id").ifBlank { null }, json.optInt("index"),
                 List(apps.length()) { apps.getString(it) }.toSet(),
-                AppMode.valueOf(json.getString("mode")), json.getBoolean("dark"))
+                AppMode.valueOf(json.getString("mode")), json.getBoolean("dark"), json.optBoolean("autoUpdates", true))
         }
     }
 }

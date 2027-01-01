@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -25,6 +26,7 @@ import androidx.core.content.ContextCompat
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+    private val updateModel by viewModels<UpdateModel>()
     private lateinit var store: Store
 
     private val vpnPerm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -125,7 +127,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    Root(store, ::connect, ::disconnect, darkTheme) {
+                    Root(updateModel.updates, store, ::connect, ::disconnect, darkTheme) {
                         store.darkTheme = it
                         darkTheme = it
                     }

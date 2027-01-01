@@ -15,6 +15,14 @@ to update just replace it with the new one
 1. you dont need to download the .dat files, they are autoupdated daily (this is what claude told me)
 2. then just compile it with the noted command below
 
+## App updates
+
+Release builds check GitHub for a newer stable XrayT version when you open the app. In **Settings → Updates** you can disable startup checks or check manually. Development builds only check manually. Downloads start when you choose a file and are verified against the release size and SHA-256 digest.
+
+On Android, tap **Install** and approve the system prompt. Android may first ask you to allow installs from XrayT. The APK must have the same package and signing identity and a higher version code. A debug installation usually has a different signature.
+
+On Linux, choose the same package format you originally installed. Find the verified file under `~/Downloads/XrayT/<tag>/`. Use **Open download** or follow the [Linux installation instructions](desktop/README.md) to finish the upgrade.
+
 some features are
 - hwid support (just type some random bullshit in the text field)
 - **removes `inbounds` if imported subsctiption has it (useful if you use russian apps that scans for localhost open ports)**

@@ -25,13 +25,16 @@ private data class NavItem(
 )
 
 @Composable
-fun Root(
+internal fun Root(
+    updates: Updates,
     store: Store,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     darkTheme: Boolean?,
     onThemeChange: (Boolean?) -> Unit
 ) {
+    var automatic by remember { mutableStateOf(store.autoUpdates) }
+    AndroidUpdateDialog(updates)
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var subs by remember { mutableStateOf(store.loadSubs()) }
@@ -61,7 +64,12 @@ fun Root(
         val closeSettings = { settingsOpen = false }
         BackHandler(onBack = closeSettings)
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            SettingsPane(darkTheme, onThemeChange, closeSettings, backLabel = "Back")
+            SettingsPane(darkTheme, onThemeChange, closeSettings, backLabel = "Back") {
+                UpdateSettings(updates, automatic) {
+                    automatic = it
+                    store.autoUpdates = it
+                }
+            }
         }
         return
     }

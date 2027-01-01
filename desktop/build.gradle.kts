@@ -16,7 +16,7 @@ kotlin {
     jvmToolchain(17)
     sourceSets.main {
         kotlin.srcDir("../app/src/main/java")
-        kotlin.include("*.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt", "app/xrayt/ConnectionControls.kt",
+        kotlin.include("*.kt", "app/xrayt/Updates.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt", "app/xrayt/ConnectionControls.kt",
             "app/xrayt/AppRoutingPane.kt", "app/xrayt/SettingsPane.kt", "app/xrayt/ConnectionPane.kt", "app/xrayt/SubsTab.kt", "app/xrayt/Fetcher.kt", "app/xrayt/XrayPinger.kt", "app/xrayt/QrCode.kt")
     }
 }
@@ -47,6 +47,9 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.17.0")
     implementation("org.json:json:20240303")
     testImplementation(kotlin("test"))
+}
+tasks.jar {
+    manifest.attributes["Implementation-Version"] = providers.environmentVariable("APP_VERSION_NAME").orElse("Development").get()
 }
 application { mainClass = "app.xrayt.MainKt" }
 tasks.withType<JavaExec> { systemProperty("jna.library.path", file("build/native")) }
