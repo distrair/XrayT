@@ -15,8 +15,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 private const val REPO = "distrair/XrayT"
@@ -49,19 +47,14 @@ internal fun availableUpdates(json: JSONObject, installed: String, names: (Strin
     }.also { check(it.isNotEmpty()) { "No compatible download for $tag." } }
 }
 
-private fun <T> request(url: String, read: (InputStream) -> T): T {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    try {
-        connection.connectTimeout = 10000
-        connection.readTimeout = 30000
-        connection.setRequestProperty("User-Agent", "XrayT-Updater")
-        check(connection.responseCode == 200) { "GitHub returned HTTP ${connection.responseCode}." }
-        return connection.inputStream.use(read)
-    } finally { connection.disconnect() }
-}
+private suspend fun <T> request(url: String, read: (InputStream) -> T): T =
+    retryNetwork { httpGet(url) { it.inputStream.use(read) } }
 
-internal fun <T> releaseDownload(asset: UpdateAsset, suffix: String = "", read: (InputStream) -> T): T =
-    request("https://github.com/$REPO/releases/download/${asset.tag}/${asset.name}$suffix", read)
+private fun releaseUrl(asset: UpdateAsset) =
+    "https://github.com/$REPO/releases/download/${asset.tag}/${asset.name}"
+
+internal suspend fun <T> releaseDownload(asset: UpdateAsset, suffix: String, read: (InputStream) -> T): T =
+    request(releaseUrl(asset) + suffix, read)
 
 internal fun copyUpdate(input: InputStream, output: OutputStream?, asset: UpdateAsset, progress: (Int) -> Unit) {
     val hash = MessageDigest.getInstance("SHA-256")
@@ -87,6 +80,7 @@ internal class Updates(
     private val names: (String) -> List<String>
 ) {
     var status by mutableStateOf("")
+    var fraction by mutableStateOf<Float?>(null)
     var busy by mutableStateOf(false)
     var choices by mutableStateOf(emptyList<UpdateAsset>())
     var show by mutableStateOf(false)
@@ -99,7 +93,7 @@ internal class Updates(
         try { block() }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { status = e.message ?: "Update failed. Try again." }
-        finally { busy = false }
+        finally { fraction = null; busy = false }
     }
 
     fun check() = runTask("Checking GitHub…") {
@@ -145,15 +139,10 @@ internal class Updates(
                 return@withContext target
             }
             val tmp = File.createTempFile("update", if (asset.name.endsWith(".apk")) ".apk" else ".part", directory)
-            val job = currentCoroutineContext().job
             try {
-                releaseDownload(asset) { input ->
-                    tmp.outputStream().use { output ->
-                        copyUpdate(input, output, asset) {
-                            job.ensureActive()
-                            status = "Downloading… $it%"
-                        }
-                    }
+                transferUpdate(releaseUrl(asset), asset, directory, tmp) { progress ->
+                    fraction = progress?.fraction
+                    status = progress?.label ?: "Verifying download…"
                 }
                 validate(tmp, asset)
                 java.nio.file.Files.move(tmp.toPath(), target.toPath())
@@ -172,6 +161,13 @@ internal val xrayVersion by lazy {
             .put("method", "xrayVersion").put("payload", JSONObject())
         JSONObject(LibXray.invoke(request.toString())).getJSONObject("data").getString("version")
     }.getOrDefault("Unavailable")
+}
+
+@Composable
+internal fun UpdateProgress(updates: Updates) {
+    val progress = updates.fraction
+    if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -218,7 +214,7 @@ internal fun UpdateDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(updates.status)
-                if (updates.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (updates.busy) UpdateProgress(updates)
                 else if (file == null) for (asset in updates.choices) {
                     TextButton(onClick = { updates.download(asset, directory, validate) }) {
                         Text("Download ${asset.name} (${(asset.size + 1048575) / 1048576} MB)")

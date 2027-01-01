@@ -18,6 +18,8 @@ to update just replace it with the new one
 
 Release builds check GitHub for a newer stable XrayT version when you open the app. In **Settings → Updates** you can disable startup checks or check manually. Development builds only check manually. Downloads start when you choose a file and are verified against the release size and SHA-256 digest.
 
+Android and Linux download large updates over up to four connections. Progress shows the transfer speed and estimated time remaining. Temporary network failures retry up to three times. If interrupted, select the same update again to resume saved parts. Servers without byte-range support use a single connection and restart interrupted downloads from the beginning.
+
 On Android, tap **Install** and approve the system prompt. Android may first ask you to allow installs from XrayT. The APK must have the same package and signing identity and a higher version code. A debug installation usually has a different signature.
 
 On Linux, signed native packages choose the matching update automatically. Click **Update**, approve the administrator prompt and restart XrayT. The VPN service restarts during the upgrade. For first-time setup, upgrades from older versions and manual archive installs, see the [Linux installation instructions](desktop/README.md).

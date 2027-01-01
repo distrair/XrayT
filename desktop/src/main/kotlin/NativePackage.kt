@@ -125,7 +125,7 @@ internal fun NativeUpdateDialog(pkg: NativePackage, updates: Updates, restart: (
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(updates.status)
-                if (updates.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (updates.busy) UpdateProgress(updates)
                 else if (!installed) Text("Download ${asset.name} (${(asset.size + 1048575) / 1048576} MB) and approve the upgrade. Restarting the VPN service interrupts active connections.")
             }
         },

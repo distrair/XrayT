@@ -16,7 +16,7 @@ kotlin {
     jvmToolchain(17)
     sourceSets.main {
         kotlin.srcDir("../app/src/main/java")
-        kotlin.include("*.kt", "app/xrayt/Updates.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt", "app/xrayt/ConnectionControls.kt",
+        kotlin.include("*.kt", "app/xrayt/Updates.kt", "app/xrayt/UpdateTransfer.kt", "app/xrayt/Data.kt", "app/xrayt/ConfigBuilder.kt", "app/xrayt/ConnectionControls.kt",
             "app/xrayt/AppRoutingPane.kt", "app/xrayt/SettingsPane.kt", "app/xrayt/ConnectionPane.kt", "app/xrayt/SubsTab.kt", "app/xrayt/Fetcher.kt", "app/xrayt/XrayPinger.kt", "app/xrayt/QrCode.kt")
     }
 }
