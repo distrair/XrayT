@@ -6,7 +6,7 @@ if [[ -f build.gradle.kts && -d build/install/xrayt ]]; then
     cd build/install/xrayt
 fi
 
-files=(bin/xrayt lib/xrayt.jar lib/xrayt-picker lib/libXray.so xrayt-service ic_launcher.png xrayt.socket app-routing.conf)
+files=(bin/xrayt lib/xrayt.jar lib/xrayt-picker lib/libXray.so xrayt-service xrayt-core ic_launcher.png xrayt.socket app-routing.conf)
 if [[ $PWD == /opt/xrayt ]]; then
     files+=(libexec/resolvectl /usr/lib/systemd/system/xrayt.service /usr/share/applications/xrayt.desktop /usr/share/polkit-1/rules.d/49-xrayt-resolved.rules)
 else
@@ -48,7 +48,7 @@ if [[ $PWD != /opt/xrayt ]]; then
     install -m755 bin/xrayt /opt/xrayt/bin/
     install -m755 lib/xrayt-picker /opt/xrayt/lib/
     install -m644 lib/*.jar lib/libXray.so /opt/xrayt/lib/
-    install -m755 xrayt-service /opt/xrayt/
+    install -m755 xrayt-service xrayt-core /opt/xrayt/
     install -m644 ic_launcher.png /opt/xrayt/
     install -Dm755 resolvectl /opt/xrayt/libexec/resolvectl
     install -Dm644 49-xrayt-resolved.rules /etc/polkit-1/rules.d/49-xrayt-resolved.rules

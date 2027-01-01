@@ -50,6 +50,7 @@ jobs:
           go-version: '1.25.x'
           cache: false
       - run: node service/resolved-rule.test.js
+      - run: sudo apt-get update && sudo apt-get install -y libjson-c-dev libarchive-tools
       - run: ./scripts/build-linux.sh
         env:
           APP_VERSION_NAME: ${{ inputs.tag_name || (github.ref_type == 'tag' && github.ref_name) || 'Development' }}
@@ -65,8 +66,6 @@ jobs:
           LINUX_UPDATE_PUBLIC_KEY: ${{ inputs.public_key }}
           TAG: ${{ inputs.tag_name || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libarchive-tools
           ./scripts/package-linux.sh "${TAG:-v0.0.$GITHUB_RUN_NUMBER}"
           cp desktop/build/xrayt-linux-${{ matrix.cpu }}.tar.gz desktop/build/packages/
       - uses: actions/upload-artifact@v4

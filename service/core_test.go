@@ -2,8 +2,11 @@ package main
 
 import (
 	"bufio"
+	"debug/buildinfo"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -37,6 +40,17 @@ func TestBundledCoreLifecycle(t *testing.T) {
 	if err != nil || ready != "Xray started\n" {
 		cmd.Process.Kill()
 		t.Fatalf("core did not start: %q, %v, %v", ready, err, cmd.Wait())
+	}
+	defer cmd.Process.Kill()
+	// The supervised child must have replaced the Go service image before
+	// loading the Go shared library.
+	exe := fmt.Sprintf("/proc/%d/exe", cmd.Process.Pid)
+	path, err := os.Readlink(exe)
+	if err != nil || filepath.Base(path) != "xrayt-core" {
+		t.Fatalf("unexpected launcher %q: %v", path, err)
+	}
+	if _, err := buildinfo.ReadFile(exe); err == nil {
+		t.Fatal("core launcher embeds a second Go runtime")
 	}
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Error(err)

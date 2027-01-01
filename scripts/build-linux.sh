@@ -19,6 +19,8 @@ echo "$sha  $archive" | sha256sum -c -
 unzip -jo "$archive" '*/libXray.so' -d "$dir"
 ./gradlew -p desktop test installDist "$@"
 out=desktop/build/install/xrayt
+"${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+    -o "$out/xrayt-core" service/launcher/core.c -ljson-c -ldl -pthread
 (cd service && go build -trimpath -o "../$out/xrayt-service" . &&
     go build -trimpath -ldflags="-s -w" -o "../$out/lib/xrayt-picker" ./picker &&
     XRAYT_TEST_SERVICE="$PWD/../$out/xrayt-service" go test -count=1 ./...)

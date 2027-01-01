@@ -43,7 +43,7 @@ for package in ../../packages/*"${PACKAGE_VERSION}-1"*; do
         exit 1
     }
     paths=$(sed -E 's|^\.?/||' <<< "$listing")
-    for path in opt/xrayt/{bin/xrayt,libexec/xrayt-admin,package-info,install.sh,lib/xrayt.jar,lib/xrayt-picker,lib/libXray.so,xrayt-service,libexec/resolvectl,xrayt.socket,app-routing.conf,ic_launcher.png} \
+    for path in opt/xrayt/{bin/xrayt,libexec/xrayt-admin,package-info,install.sh,lib/xrayt.jar,lib/xrayt-picker,lib/libXray.so,xrayt-service,xrayt-core,libexec/resolvectl,xrayt.socket,app-routing.conf,ic_launcher.png} \
         usr/lib/systemd/system/xrayt.service usr/share/{applications/xrayt.desktop,polkit-1/rules.d/49-xrayt-resolved.rules}; do
         grep -Fxq "$path" <<< "$paths" || { echo "Missing $path in $package" >&2; exit 1; }
     done

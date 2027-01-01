@@ -210,7 +210,7 @@ func (d *daemon) serve(c net.Conn) {
 
 func main() {
 	if len(os.Args) == 2 && (os.Args[1] == "--core" || os.Args[1] == "--test-core") {
-		if err := runCore(os.Args[1] == "--test-core"); err != nil {
+		if err := runCore(os.Args[1]); err != nil {
 			log.SetFlags(0)
 			log.Fatal("Failed to start: " + err.Error())
 		}

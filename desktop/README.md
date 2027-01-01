@@ -1,19 +1,19 @@
 # XrayT for Linux (experimental)
 
-XrayT uses a Compose Desktop window and a Go service supervising a child process that loads the bundled XTLS/libXray library for VPN connections. The desktop app uses the same library for ping tests. Closing the window leaves the tunnel running. One local account controls a **machine-wide** connection. Try it on a machine with local console access first. Live route restoration, DNS, uplink changes and per-process attribution still need testing. There is no kill switch.
+XrayT uses a Compose Desktop window and a Go service supervising a C launcher (`xrayt-core`) that loads the bundled XTLS/libXray library for VPN connections. The launcher runs in a separate process so libXray supplies its only Go runtime. The desktop app uses the same library for ping tests. Closing the window leaves the tunnel running. One local account controls a **machine-wide** connection. Try it on a machine with local console access first. Live route restoration, DNS, uplink changes and per-process attribution still need testing. There is no kill switch.
 
 Below 720 dp wide, the window shows one screen at a time with **Connect**, **Subscriptions** and **Apps** in the bottom bar. Widen the window to bring back the two-pane layout.
 
 ## Build and preview
 
-Install JDK 17 with desktop support, Go 1.22 or newer with cgo, a C compiler and libc development headers, curl, unzip, tar and a Linux desktop with fonts. From the repository root run
+Install JDK 17 with desktop support, Go 1.22 or newer with cgo, a C compiler and libc development headers, json-c development headers (`libjson-c-dev` on Debian), curl, unzip, tar and a Linux desktop with fonts. From the repository root run
 
 ```sh
 ./scripts/build-linux.sh
 desktop/build/install/xrayt/bin/xrayt
 ```
 
-The standalone Gradle project uses the repository wrapper without loading the Android plugin. The build downloads the pinned libXray archive for the host CPU, checks its SHA-256, runs tests and writes `desktop/build/xrayt-linux-{x64,arm64}.tar.gz`. Only x64 has been built locally. The package needs Java 17 and a graphical session. Before service installation you can manage profiles, use QR codes and ping servers.
+The standalone Gradle project uses the repository wrapper without loading the Android plugin. The build downloads the pinned libXray archive for the host CPU, checks its SHA-256, runs tests and writes `desktop/build/xrayt-linux-{x64,arm64}.tar.gz`. Only x64 has been built locally. The archive needs Java 17, the json-c runtime and a graphical session. Before service installation you can manage profiles, use QR codes and ping servers.
 
 ### AndroidX download errors
 
