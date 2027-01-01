@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
@@ -44,7 +45,10 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -557,18 +561,31 @@ internal fun ProfilesPane(
                                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                             ) {
                                 itemsIndexed(visibleConfigs, key = { _, item -> item.first }) { visibleIdx, (i, c) ->
-                                    val selected = activeSub == s.id && activeIdx == i
+                                    val isActive = activeSub == s.id && activeIdx == i
                                     val protocolLabel = profileProtocolLabel(c)
                                     SegmentedListItem(
-                                        selected = selected,
-                                        onClick = {
-                                            select(s.id, i)
+                                        onClick = { select(s.id, i) },
+                                        modifier = Modifier.semantics {
+                                            role = Role.Button
+                                            selected = isActive
                                         },
+                                        colors = ListItemDefaults.segmentedColors(
+                                            containerColor = if (isActive) MaterialTheme.colorScheme.secondaryContainer
+                                                else MaterialTheme.colorScheme.surfaceContainer
+                                        ),
                                         shapes = ListItemDefaults.segmentedShapes(
                                             index = visibleIdx,
                                             count = visibleConfigs.size
                                         ),
-                                        leadingContent = { RadioButton(selected = selected, onClick = null) },
+                                        leadingContent = {
+                                            Box(Modifier.size(24.dp)) {
+                                                if (isActive) Icon(
+                                                    Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
+                                        },
                                         supportingContent = protocolLabel?.let { label ->
                                             {
                                                 Text(
@@ -599,7 +616,7 @@ internal fun ProfilesPane(
                                                 Box {
                                                     IconButton(
                                                         onClick = { profileMenuExpanded = true },
-                                                        modifier = Modifier.size(36.dp)
+                                                        modifier = Modifier.size(48.dp)
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Filled.MoreVert,

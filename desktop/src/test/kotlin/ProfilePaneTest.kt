@@ -1,5 +1,6 @@
 package app.xrayt
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
@@ -153,6 +154,41 @@ class ProfilePaneTest {
         val link = "vless://11111111-1111-4111-8111-111111111111@example.com:443?security=tls"
         assertEquals(2, Fetcher.parse("$link#Paris\n$link#Berlin").size)
         assertEquals(2, Fetcher.parse("[$raw,$raw]").size)
+    }
+
+    @Test fun profileSelectionAndMenuAreIndependent() {
+        val group = Subscription(name = "Europe", configs = listOf(raw, raw.replace("Paris", "London")))
+        val selection = mutableStateOf<Pair<String?, Int>>(group.id to 0)
+        val scene = ImageComposeScene(360, 640) {
+            ProfilesPane(listOf(group), { _, _ -> }, selection.value,
+                { id, index -> selection.value = id to index }, collapseHeader = false, vpnRunning = false) {}
+        }
+        var time = 0L
+        fun nodes(): List<SemanticsNode> {
+            repeat(15) {
+                time += 20_000_000L
+                scene.render(time).close()
+            }
+            return scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
+        }
+        try {
+            val london = nodes().named("London")
+            assertEquals(Role.Button, london.config[SemanticsProperties.Role])
+            assertFalse(london.config[SemanticsProperties.Selected])
+            london.click()
+            val rows = nodes()
+            assertTrue(rows.named("London").config[SemanticsProperties.Selected])
+            val paris = rows.named("Paris")
+            assertFalse(paris.config[SemanticsProperties.Selected])
+            val menu = rows.single {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Profile actions") == true &&
+                    paris.boundsInRoot.contains(it.boundsInRoot.center)
+            }
+            assertTrue(menu.boundsInRoot.width >= 48f && menu.boundsInRoot.height >= 48f)
+            menu.click()
+            nodes().named("Details")
+            assertEquals(1, selection.value.second)
+        } finally { scene.close() }
     }
 
     @Test fun profileMenu() = withPane { pane, render ->
