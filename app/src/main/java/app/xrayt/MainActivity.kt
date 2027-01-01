@@ -13,20 +13,11 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.viewModels
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.*
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import java.io.File
 
 class MainActivity : ComponentActivity() {
-    private val updateModel by viewModels<UpdateModel>()
     private lateinit var store: Store
 
     private val vpnPerm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -114,24 +105,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = Store(this)
+        store = (application as XrayTApplication).store
         GeoUpdater.schedule(this, store.geoAuto)
         // first run without geo files: fetch them right away
         if (!File(filesDir, "geoip.dat").exists() || !File(filesDir, "geosite.dat").exists()) {
             Thread { try { GeoUpdater.update(this) } catch (_: Exception) {} }.start()
         }
-        setContent {
-            var darkTheme by remember { mutableStateOf(store.darkTheme) }
-            XrayTTheme(darkTheme = darkTheme ?: isSystemInDarkTheme()) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    Root(updateModel.updates, store, ::connect, ::disconnect, darkTheme) {
-                        store.darkTheme = it
-                        darkTheme = it
-                    }
-                }
+        setXrayTContent {
+            Root(store, ::connect, ::disconnect) {
+                startActivity(Intent(this, SettingsActivity::class.java))
             }
         }
     }

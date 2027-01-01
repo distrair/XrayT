@@ -93,32 +93,6 @@ class ConnectionPaneTest {
         } finally { scene.close() }
     }
 
-    @Test fun settingsTransitionEntersAndReturns() {
-        val open = mutableStateOf(false)
-        val scene = ImageComposeScene(360, 720) {
-            MaterialTheme {
-                SettingsTransition(open.value, reducedMotion = false) { settings ->
-                    androidx.compose.material3.Text(if (settings) "Settings" else "Connect")
-                }
-            }
-        }
-        var time = 0L
-        fun advance(frames: Int) {
-            repeat(frames) { scene.render(time).close(); time += 16_000_000L }
-        }
-        try {
-            advance(2)
-            for (show in listOf(true, false)) {
-                open.value = show
-                advance(2)
-                for (label in listOf("Settings", "Connect")) assertTrue(scene.nodes().any { it.hasText(label) })
-                advance(65)
-                assertEquals(show, scene.nodes().any { it.hasText("Settings") })
-                assertEquals(!show, scene.nodes().any { it.hasText("Connect") })
-            }
-        } finally { scene.close() }
-    }
-
     @Test fun phoneSettings() {
         val theme = mutableStateOf<Boolean?>(null)
         var closed = false

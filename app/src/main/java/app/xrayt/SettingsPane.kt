@@ -1,6 +1,5 @@
 package app.xrayt
 
-import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -13,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -60,30 +58,4 @@ internal fun SettingsPane(
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun SettingsTransition(
-    open: Boolean,
-    reducedMotion: Boolean,
-    content: @Composable (Boolean) -> Unit
-) {
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    AnimatedContent(
-        targetState = open,
-        label = "Settings navigation",
-        transitionSpec = {
-            if (reducedMotion) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                val direction = if (targetState) AnimatedContentTransitionScope.SlideDirection.Start
-                    else AnimatedContentTransitionScope.SlideDirection.End
-                val enter = slideIntoContainer(direction, spatial) { it / 6 } + fadeIn(effects)
-                val exit = slideOutOfContainer(direction, spatial) { it / 6 } + fadeOut(effects)
-                enter togetherWith exit
-            }
-        }
-    ) { content(it) }
 }
