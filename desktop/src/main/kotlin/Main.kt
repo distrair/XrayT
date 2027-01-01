@@ -3,6 +3,13 @@
 package app.xrayt
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,7 +28,7 @@ fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "XrayT",
         state = rememberWindowState(width = 1000.dp, height = 680.dp)) {
         LaunchedEffect(window) {
-            window.minimumSize = java.awt.Dimension(740, 490)
+            window.minimumSize = java.awt.Dimension(360, 490)
             window.iconImage = ImageIO.read(checkNotNull(Thread.currentThread().contextClassLoader.getResource("ic_launcher.png")))
         }
         Desktop(restart = {
@@ -31,7 +38,31 @@ fun main() = application {
     }
 }
 
-private enum class Page { Profiles, Settings, Apps }
+private enum class Page { Connect, Profiles, Apps, Settings }
+
+@Composable
+private fun CompactNavigation(page: Page, navigate: (Page) -> Unit) {
+    NavigationBar {
+        NavigationBarItem(
+            selected = page == Page.Connect,
+            onClick = { navigate(Page.Connect) },
+            icon = { Icon(if (page == Page.Connect) Icons.Filled.PowerSettingsNew else Icons.Outlined.PowerSettingsNew, null) },
+            label = { Text("Connect") }
+        )
+        NavigationBarItem(
+            selected = page == Page.Profiles,
+            onClick = { navigate(Page.Profiles) },
+            icon = { Icon(if (page == Page.Profiles) Icons.Filled.Subscriptions else Icons.Outlined.Subscriptions, null) },
+            label = { Text("Subscriptions") }
+        )
+        NavigationBarItem(
+            selected = page == Page.Apps,
+            onClick = { navigate(Page.Apps) },
+            icon = { Icon(if (page == Page.Apps) Icons.Filled.Apps else Icons.Outlined.Apps, null) },
+            label = { Text("Apps") }
+        )
+    }
+}
 
 @Composable
 internal fun Desktop(
@@ -56,7 +87,6 @@ internal fun Desktop(
         if (initial == null && prefs.autoUpdates && updates.installed != "Development") updates.check()
     }
     var status by remember { mutableStateOf(if (initial == null) Status() else Status("Disconnected", geoAuto = true)) }
-    var page by remember { mutableStateOf(Page.Profiles) }
     val reducedMotion = remember {
         Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Gtk/EnableAnimations") == 0
     }
@@ -127,9 +157,14 @@ internal fun Desktop(
             ProcessBuilder("xdg-open", it.absolutePath).start()
         }
         Surface(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth(.37f)) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val compact = maxWidth < 720.dp
+                var page by remember { mutableStateOf(if (compact) Page.Connect else Page.Profiles) }
+                DesktopLayout(
+                    compact = compact,
+                    page = page,
+                    navigate = { page = it },
+                    connection = {
                         val available = status.state != "Service unavailable"
                         val connection = pending ?: ConnectionState.entries.find { it.name == status.state }
                             ?: ConnectionState.Disconnected
@@ -146,16 +181,15 @@ internal fun Desktop(
                             geo = GeoFilesState(status.geoAuto, status.geoUpdated, status.geoUpdating,
                                 status.geoError, !busy && available),
                             openSettings = { page = Page.Settings },
-                            openApps = { page = Page.Apps },
+                            openApps = if (compact) null else ({ page = Page.Apps }),
                             onGeoUpdate = { control("geo-update") },
                             onGeoAuto = { control(if (it) "geo-auto" else "geo-manual") },
                             onToggle = { control(if (active) "disconnect" else "connect") }
                         )
-                    }
-                    VerticalDivider()
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                    },
+                    content = {
                         when (page) {
-                            Page.Profiles -> ProfilesPane(
+                            Page.Connect, Page.Profiles -> ProfilesPane(
                                 subs = prefs.subs,
                                 save = { updated, selected ->
                                     val id = selected.first ?: sub?.id?.takeIf { old -> updated.any { it.id == old } }
@@ -168,13 +202,13 @@ internal fun Desktop(
                                 vpnRunning = pending != null || active,
                                 notify = ::notify
                             )
-                            Page.Apps -> Apps(prefs, ::save, ::notify) { page = Page.Profiles }
+                            Page.Apps -> Apps(prefs, ::save, ::notify, if (compact) null else ({ page = Page.Profiles }))
                             Page.Settings -> SettingsPane(
                                 darkTheme = prefs.dark,
                                 supportsSystemTheme = false,
                                 onThemeChange = { if (it != null) save(prefs.copy(dark = it)) },
-                                onBack = { page = Page.Profiles },
-                                backLabel = "Back to profiles"
+                                onBack = { page = if (compact) Page.Connect else Page.Profiles },
+                                backLabel = if (compact) "Back to Connect" else "Back to profiles"
                             ) {
                                 val auto = status.startup.isNotBlank()
                                 val available = !busy && status.state != "Service unavailable"
@@ -201,14 +235,41 @@ internal fun Desktop(
                             }
                         }
                     }
+                ) {
+                    if (busy && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    SnackbarHost(
+                        hostState = snackbars,
+                        modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(12.dp)
+                    )
                 }
-                if (busy && pending == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                SnackbarHost(
-                    hostState = snackbars,
-                    modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(12.dp)
-                )
             }
         }
+    }
+}
+
+@Composable
+private fun DesktopLayout(
+    compact: Boolean,
+    page: Page,
+    navigate: (Page) -> Unit,
+    connection: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+    overlay: @Composable BoxScope.() -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            Row(Modifier.fillMaxSize()) {
+                if (!compact || page == Page.Connect) {
+                    Box(Modifier.fillMaxWidth(if (compact) 1f else .37f)) { connection() }
+                }
+                if (!compact) VerticalDivider()
+                if (!compact || page != Page.Connect) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) { content() }
+                }
+            }
+            overlay()
+        }
+        if (compact && page != Page.Settings) CompactNavigation(page, navigate)
     }
 }
 
@@ -217,7 +278,7 @@ private fun Apps(
     prefs: Preferences,
     save: (Preferences) -> Unit,
     notify: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: (() -> Unit)?
 ) {
     val scope = rememberCoroutineScope()
     val known by produceState(emptyMap<String, String>()) {

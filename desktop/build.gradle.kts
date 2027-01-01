@@ -27,12 +27,17 @@ val composeVersion = "1.13.0"
 val extendedIcons by configurations.creating { isTransitive = false }
 val desktopIcons by tasks.registering(Jar::class) {
     val icons = listOf("Apps", "PowerSettingsNew", "DeleteOutline", "FolderOpen", "Link", "MonitorHeart", "Subscriptions")
+    val outlined = listOf("Apps", "PowerSettingsNew", "Subscriptions")
     inputs.property("icons", icons)
+    inputs.property("outlined", outlined)
     archiveClassifier.set("desktop-icons")
     from(provider { zipTree(extendedIcons.singleFile) }) {
         include("META-INF/**")
         for (icon in icons) {
             include("androidx/compose/material/icons/filled/${icon}Kt*.class")
+        }
+        for (icon in outlined) {
+            include("androidx/compose/material/icons/outlined/${icon}Kt*.class")
         }
     }
 }

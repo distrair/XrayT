@@ -1,5 +1,9 @@
 package app.xrayt
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHostState
@@ -59,6 +63,72 @@ class ConnectionPaneTest {
             host.currentSnackbarData!!.dismiss()
             alerts.join()
             assertNull(host.currentSnackbarData)
+        } finally { scene.close() }
+    }
+
+    @Test fun minimumDesktopWindowStartsOnConnect() {
+        val scene = ImageComposeScene(360, 490) { Desktop(Preferences()) }
+        try {
+            scene.render(0L).use { File("build/preview-compact-desktop.png").writeBytes(it.encodeToData()!!.bytes) }
+            val tabs = scene.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+            assertEquals(3, tabs.size)
+            assertTrue(tabs.single { it.hasText("Connect") }.config[SemanticsProperties.Selected])
+            assertTrue(tabs.all { !it.boundsInRoot.isEmpty })
+            assertFalse(scene.nodes().any { it.hasText("Your profiles") })
+        } finally { scene.close() }
+    }
+
+    @Test fun resizingSwitchesBetweenBottomNavigationAndSplitView() {
+        val width = mutableStateOf(740.dp)
+        val scene = ImageComposeScene(740, 640) {
+            Box(Modifier.width(width.value)) { Desktop(Preferences()) }
+        }
+        var time = 0L
+        fun render() {
+            repeat(12) {
+                time += 20_000_000L
+                scene.render(time).close()
+            }
+        }
+        fun visible(label: String) = scene.nodes().any { it.hasText(label) }
+        fun tab(label: String) = scene.nodes().single {
+            it.hasText(label) && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab
+        }
+        fun navigate(label: String) {
+            assertTrue(tab(label).config[SemanticsActions.OnClick].action!!.invoke())
+            render()
+            assertTrue(tab(label).config[SemanticsProperties.Selected])
+        }
+        try {
+            render()
+            assertTrue(visible("Your profiles") && visible("Geo files"))
+            width.value = 360.dp
+            render()
+            assertTrue(tab("Subscriptions").config[SemanticsProperties.Selected])
+            assertTrue(visible("Your profiles") && !visible("Geo files"))
+            navigate("Apps")
+            assertTrue(visible("Add executable…"))
+            width.value = 720.dp
+            render()
+            assertTrue(visible("Geo files") && visible("Add executable…"))
+            assertFalse(visible("Subscriptions"))
+            width.value = 360.dp
+            render()
+            assertTrue(tab("Apps").config[SemanticsProperties.Selected])
+            navigate("Connect")
+            assertFalse(visible("App routing"))
+            scene.openSettings()
+            render()
+            assertTrue(visible("Startup"))
+            assertFalse(visible("Subscriptions"))
+            val back = scene.nodes().single {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Back to Connect") == true
+            }
+            assertTrue(back.config[SemanticsActions.OnClick].action!!.invoke())
+            render()
+            assertTrue(tab("Connect").config[SemanticsProperties.Selected])
+            navigate("Subscriptions")
+            assertTrue(visible("Your profiles"))
         } finally { scene.close() }
     }
 

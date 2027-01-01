@@ -2,6 +2,8 @@
 
 XrayT uses a Compose Desktop window and a Go service supervising a child process that loads the bundled XTLS/libXray library for VPN connections. The desktop app uses the same library for ping tests. Closing the window leaves the tunnel running. One local account controls a **machine-wide** connection. Try it on a machine with local console access first. Live route restoration, DNS, uplink changes and per-process attribution still need testing. There is no kill switch.
 
+Below 720 dp wide, the window shows one screen at a time with **Connect**, **Subscriptions** and **Apps** in the bottom bar. Widen the window to bring back the two-pane layout.
+
 ## Build and preview
 
 Install JDK 17 with desktop support, Go 1.22 or newer with cgo, a C compiler and libc development headers, curl, unzip, tar and a Linux desktop with fonts. From the repository root run
