@@ -107,9 +107,12 @@ func run(args []string) error {
 	os.Setenv("HOME", "/root")
 	os.Setenv("LANG", "C")
 	os.Setenv("DEBIAN_FRONTEND", "noninteractive")
-	if len(args) == 1 && args[0] == "setup" {
+	if len(args) == 1 && (args[0] == "setup" || args[0] == "setup-no-app-routing") {
 		os.Setenv("SUDO_UID", uid)
 		cmd := exec.Command(prefix + "install.sh")
+		if args[0] == "setup-no-app-routing" {
+			cmd.Args = append(cmd.Args, "--no-app-routing")
+		}
 		cmd.Stderr = os.Stderr
 		return cmd.Run()
 	}

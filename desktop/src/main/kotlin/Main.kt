@@ -176,13 +176,12 @@ internal fun Desktop(
                                 onBack = { page = Page.Profiles },
                                 backLabel = "Back to profiles"
                             ) {
-                                val needsSetup = pkg != null && status.state == "Service unavailable"
                                 val auto = status.startup.isNotBlank()
                                 val available = !busy && status.state != "Service unavailable"
                                 var login by remember { mutableStateOf(launchesAtLogin()) }
                                 SettingsGroup("Startup") {
-                                    val count = if (needsSetup) 3 else 2
-                                    if (needsSetup) {
+                                    val count = if (pkg != null) 3 else 2
+                                    if (pkg != null) {
                                         SegmentedListItem(
                                             onClick = { setup = true },
                                             colors = settingsItemColors(),
@@ -234,7 +233,7 @@ private fun Apps(
         onModeChange = { save(prefs.copy(mode = it)) },
         onSelectionChange = { save(prefs.copy(apps = it)) },
         onBack = onBack,
-        subtitle = "Experimental · Requires the optional app routing service configuration.",
+        subtitle = "Experimental · Route traffic by executable path.",
         routingNote = "Reconnect to apply changes. With no apps selected, profile rules apply.",
         searchAction = {
             TextButton(onClick = {

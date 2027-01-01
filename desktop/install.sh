@@ -19,10 +19,14 @@ for file in "${files[@]}"; do
         exit 1
     fi
 done
-if [[ ${1:-} == --check ]]; then
-    echo "XrayT package files found in $PWD"
-    exit 0
-fi
+case "$*" in
+    --check)
+        echo "XrayT package files found in $PWD"
+        exit 0 ;;
+    ""|--app-routing) routing=yes ;;
+    --no-app-routing) routing=no ;;
+    *) echo "Usage: $0 [--check|--app-routing|--no-app-routing]" >&2; exit 1 ;;
+esac
 
 uid=${SUDO_UID:-}
 if [[ $EUID != 0 || ! $uid =~ ^[1-9][0-9]*$ ]]; then
@@ -52,8 +56,12 @@ if [[ $PWD != /opt/xrayt ]]; then
     install -m644 xrayt.service "$unit/"
 fi
 sed "s/@UID@/$uid/" xrayt.socket > "$unit/xrayt.socket"
-if [[ ${1:-} == --app-routing ]]; then
-    install -Dm644 app-routing.conf "$unit/xrayt.service.d/app-routing.conf"
+dropin="$unit/xrayt.service.d/app-routing.conf"
+if [[ $routing == yes ]]; then
+    echo "Enabling app routing with CAP_SYS_PTRACE for cross-user process lookup."
+    install -Dm644 app-routing.conf "$dropin"
+else
+    rm -f -- "$dropin"
 fi
 systemctl daemon-reload
 systemctl enable --now xrayt.service

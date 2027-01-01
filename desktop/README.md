@@ -41,7 +41,7 @@ Download one matching package from the release. Replace the sample version with 
 
 Before switching from the archive installer, follow the manual removal steps below to avoid file conflicts. Keep your user profiles. The packages require a graphical Java 17+ runtime, a Polkit authentication agent and the service prerequisites below.
 
-Open XrayT from the desktop account that will control the VPN. Choose **Set up** and approve the administrator prompt. To retry, open **Settings → Set up VPN service**. Setup enables the service at boot and restricts control to this account. It refuses to take over another account’s socket. Experimental app routing remains a separate opt-in.
+Open XrayT from the desktop account that will control the VPN. Choose **Set up** and approve the administrator prompt. To retry, open **Settings → Set up VPN service**. Setup enables the service at boot and restricts control to this account. It refuses to take over another account’s socket. App routing is enabled by default. Uncheck **Enable app routing** during setup to skip the extra process permissions described below.
 
 ### Upgrading
 
@@ -112,7 +112,11 @@ XrayT replaces inbound listeners, logging and DNS, and passes supported outbound
 
 Standard external Geo references such as `ext:geosite.dat:google` and `ext:geoip.dat:private` use the service-managed datasets once downloaded. Other external files, custom interfaces and unsupported protocols may fail validation. If a subscription fails, the service identifies the routing section or one-based outbound number without displaying credentials. Native TUN uses xrayt0, IPv4 and IPv6 split default routes and automatic outbound interface selection. DNS is sent to Xray via systemd-resolved with Cloudflare 1.1.1.1 and 1.0.0.1 upstreams. More specific routes, including LAN routes, can bypass the tunnel. There is no fallback for other resolver managers.
 
-**Experimental app routing** requires `sudo /opt/xrayt/install.sh --app-routing` for native packages or `sudo ./install.sh --app-routing` from the extracted archive. Xray reads /proc/PID/fd and /proc/PID/exe across user boundaries. This option grants the service and core CAP_SYS_PTRACE, a sensitive permission that can expose other processes' private data. The optional unit blocks debugging system calls but retains broad /proc access. Leave this option off unless you accept that exposure. Regular updates preserve an existing drop-in. To revoke it, clear app selections and reconnect or disable startup, remove /etc/systemd/system/xrayt.service.d/app-routing.conf, then reload systemd and restart the service.
+**Experimental app routing** is enabled by default during graphical setup and when running `install.sh`. Xray reads `/proc/PID/fd` and `/proc/PID/exe` across user boundaries. This grants the service and core `CAP_SYS_PTRACE`, a sensitive permission that can expose other processes’ private data. The systemd configuration blocks debugging system calls but retains broad access to `/proc`.
+
+Native package upgrades preserve the existing configuration. To enable app routing on an older installation, open **Settings → Set up VPN service**, leave **Enable app routing** checked and approve setup. For an archive, rerun `sudo ./install.sh` from the extracted directory. The explicit `--app-routing` flag still works. Setup restarts the service and interrupts active connections.
+
+To disable app routing, clear app selections and refresh or disable any saved startup profile that uses them. Rerun setup with **Enable app routing** unchecked or run `sudo ./install.sh --no-app-routing` from the extracted archive. Pass that flag on subsequent archive installs to keep process lookup disabled.
 
 App routing lists executable paths from desktop entries. Use **Add executable** for helpers and launchers that do not identify the actual binary. Reconnect to apply changes. With no selections the profile decides routing. **Bypass** sends selected apps directly and lets other apps follow the profile’s rules. **Proxy** sends selected apps to the first outbound and all other apps directly. Failed process lookups count as unmatched. DNS interception takes precedence. Do not rely on these rules for isolation.
 

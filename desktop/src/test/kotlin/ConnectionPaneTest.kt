@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import java.io.File
 import kotlin.test.*
 
@@ -75,6 +76,18 @@ class ConnectionPaneTest {
                 assertTrue(scene.nodes().any { it.hasText(label) }, label)
             }
             assertFalse(scene.nodes().any { it.hasText("System") })
+        } finally { scene.close() }
+    }
+
+    @Test fun setupEnablesRoutingByDefaultAndAllowsOptOut() {
+        val scene = ImageComposeScene(740, 490) { MaterialTheme { NativeSetup {} } }
+        try {
+            fun routing() = scene.nodes().single { it.hasText("Enable app routing") }
+            scene.render(0L).close()
+            assertEquals(ToggleableState.On, routing().config[SemanticsProperties.ToggleableState])
+            assertTrue(routing().config[SemanticsActions.OnClick].action!!.invoke())
+            scene.render(16_000_000L).close()
+            assertEquals(ToggleableState.Off, routing().config[SemanticsProperties.ToggleableState])
         } finally { scene.close() }
     }
 

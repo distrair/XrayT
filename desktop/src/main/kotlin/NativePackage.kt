@@ -1,9 +1,14 @@
 package app.xrayt
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import java.io.File
@@ -65,6 +70,7 @@ internal fun needsSetup() = !File(SOCKET).exists()
 
 @Composable
 internal fun NativeSetup(dismiss: () -> Unit) {
+    var appRouting by remember { mutableStateOf(true) }
     var running by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -72,8 +78,19 @@ internal fun NativeSetup(dismiss: () -> Unit) {
         onDismissRequest = { if (!running) dismiss() },
         title = { Text("Set up VPN service") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Allow this account to control the machine-wide VPN and start its service at boot. Administrator approval is required.")
+                Row(
+                    Modifier.fillMaxWidth().toggleable(appRouting, enabled = !running, role = Role.Checkbox) {
+                        appRouting = it
+                    }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(appRouting, onCheckedChange = null, enabled = !running)
+                    Text("Enable app routing", Modifier.padding(start = 12.dp))
+                }
+                Text("App routing grants the VPN service and Xray permission to inspect processes across user accounts (CAP_SYS_PTRACE).")
+                if (!needsSetup()) Text("Setup restarts the VPN service and interrupts active connections.")
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -84,7 +101,7 @@ internal fun NativeSetup(dismiss: () -> Unit) {
                 failure = null
                 scope.launch {
                     try {
-                        withContext(Dispatchers.IO) { authorize("setup") }
+                        withContext(Dispatchers.IO) { authorize(if (appRouting) "setup" else "setup-no-app-routing") }
                         dismiss()
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) { failure = e.message }

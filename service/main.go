@@ -83,7 +83,7 @@ func (d *daemon) handle(r request) error {
 		return errors.New("unknown command")
 	}
 	if len(r.Profile.Apps) > 0 && os.Getenv("XRAYT_PROCESS_LOOKUP") != "1" {
-		return errors.New("Install the app routing service option or clear selected apps")
+		return errors.New("Run VPN service setup with app routing enabled or clear selected apps")
 	}
 	data, err := config(r.Profile)
 	if err != nil {

@@ -94,7 +94,7 @@ func TestValidation(t *testing.T) {
 	}
 }
 
-func TestRoutingRequiresOptIn(t *testing.T) {
+func TestRoutingRequiresProcessLookup(t *testing.T) {
 	t.Setenv("XRAYT_PROCESS_LOOKUP", "")
 	d := daemon{file: t.TempDir() + "/startup.json"}
 	if err := d.handle(request{"enable", sample()}); err == nil {
