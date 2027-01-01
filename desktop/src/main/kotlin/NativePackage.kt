@@ -154,23 +154,13 @@ internal fun NativeUpdateDialog(pkg: NativePackage, updates: Updates, restart: (
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!updates.busy) updates.show = false },
-        title = { Text(if (installed) "Update installed" else "Update to ${asset.tag}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(updates.status)
-                if (updates.busy) UpdateProgress(updates)
-                else if (!installed) Text("Download ${asset.name} (${(asset.size + 1048575) / 1048576} MB) and approve the upgrade. Restarting the VPN service interrupts active connections.")
-            }
-        },
-        confirmButton = {
-            Button(enabled = !updates.busy, onClick = {
-                if (installed) {
-                    try { restart() } catch (_: Exception) { updates.status = "Close and reopen XrayT manually." }
-                } else upgrade()
-            }) { Text(if (installed) "Restart" else "Update") }
-        },
-        dismissButton = { TextButton(enabled = !updates.busy, onClick = { updates.show = false }) { Text("Later") } }
-    )
+    PackageUpdateDialog(
+        updates, asset,
+        instructions = "Approve the upgrade when prompted. Restarting the VPN service interrupts active connections.",
+        installed = installed
+    ) {
+        if (installed) {
+            try { restart() } catch (_: Exception) { updates.status = "Close and reopen XrayT manually." }
+        } else upgrade()
+    }
 }

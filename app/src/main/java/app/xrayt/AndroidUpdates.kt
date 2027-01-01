@@ -42,11 +42,23 @@ internal fun AndroidUpdateDialog(updates: Updates, visible: Boolean) {
         }
     }
     if (!visible) return
-    UpdateDialog(updates, context.cacheDir.resolve("updates"), "Install", context.applicationContext::verifyApk) { file ->
-        if (context.packageManager.canRequestPackageInstalls()) install(file)
-        else {
-            updates.status = "Allow XrayT to install updates in Android settings."
-            permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+    val asset = updates.choices.singleOrNull() ?: return
+    val file = updates.ready
+    PackageUpdateDialog(
+        updates, asset,
+        instructions = "After verification, tap Install to open the Android installer.",
+        readyToInstall = file != null
+    ) {
+        if (file == null) {
+            updates.download(asset, context.cacheDir.resolve("updates"), context.applicationContext::verifyApk)
+        } else try {
+            if (context.packageManager.canRequestPackageInstalls()) install(file)
+            else {
+                updates.status = "Allow XrayT to install updates in Android settings."
+                permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+            }
+        } catch (_: Exception) {
+            updates.status = "Could not open Android installer."
         }
     }
 }

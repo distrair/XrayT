@@ -246,9 +246,41 @@ internal fun UpdateSettings(
 }
 
 @Composable
+internal fun PackageUpdateDialog(
+    updates: Updates,
+    asset: UpdateAsset,
+    instructions: String,
+    installed: Boolean = false,
+    readyToInstall: Boolean = false,
+    confirm: () -> Unit
+) {
+    if (!updates.show) return
+    val action = when {
+        installed -> "Restart"
+        readyToInstall -> "Install"
+        else -> "Update"
+    }
+    AlertDialog(
+        onDismissRequest = { if (!updates.busy) updates.show = false },
+        title = { Text(if (installed) "Update installed" else "Update to ${asset.tag}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(updates.status)
+                when {
+                    updates.busy -> UpdateProgress(updates)
+                    readyToInstall -> Text(asset.name)
+                    !installed -> Text("Download ${asset.name} (${(asset.size + 1048575) / 1048576} MB). $instructions")
+                }
+            }
+        },
+        confirmButton = { Button(enabled = !updates.busy, onClick = confirm) { Text(action) } },
+        dismissButton = { TextButton(enabled = !updates.busy, onClick = { updates.show = false }) { Text("Later") } }
+    )
+}
+
+@Composable
 internal fun UpdateDialog(
     updates: Updates, directory: File, action: String,
-    validate: (File, UpdateAsset) -> Unit = { _, _ -> },
     open: (File) -> Unit
 ) {
     if (!updates.show || updates.choices.isEmpty()) return
@@ -261,7 +293,7 @@ internal fun UpdateDialog(
                 Text(updates.status)
                 if (updates.busy) UpdateProgress(updates)
                 else if (file == null) for (asset in updates.choices) {
-                    TextButton(onClick = { updates.download(asset, directory, validate) }) {
+                    TextButton(onClick = { updates.download(asset, directory) }) {
                         Text("Download ${asset.name} (${(asset.size + 1048575) / 1048576} MB)")
                     }
                 } else Text(if (file.name.endsWith(".apk")) file.name else file.absolutePath)

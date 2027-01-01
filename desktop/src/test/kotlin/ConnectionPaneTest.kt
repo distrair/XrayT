@@ -176,6 +176,40 @@ class ConnectionPaneTest {
         } finally { scene.close() }
     }
 
+    @Test fun sharedUpdateDialogOnPhone() {
+        val asset = UpdateAsset("v4.0.7", "XrayT-v4.0.7.apk", 1048576, "")
+        lateinit var updates: Updates
+        var confirmed = false
+        val scene = ImageComposeScene(360, 640) {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            updates = androidx.compose.runtime.remember {
+                Updates(scope, "v4.0.6") { listOf(asset.name) }.apply { show = true }
+            }
+            MaterialTheme {
+                PackageUpdateDialog(updates, asset, "Approve the installation.", readyToInstall = updates.ready != null) {
+                    confirmed = true
+                }
+            }
+        }
+        try {
+            fun button(label: String) = scene.nodes().single { it.hasText(label) }
+            scene.render(0L).close()
+            assertTrue(button("Update").config[SemanticsActions.OnClick].action!!.invoke())
+            assertTrue(confirmed)
+            updates.busy = true
+            scene.render(16_000_000L).close()
+            for (label in listOf("Update", "Later")) {
+                assertTrue(button(label).config.contains(SemanticsProperties.Disabled))
+            }
+            updates.busy = false
+            updates.ready = File(asset.name)
+            scene.render(32_000_000L).close()
+            assertTrue(scene.nodes().any { it.hasText("Install") })
+            assertTrue(button("Later").config[SemanticsActions.OnClick].action!!.invoke())
+            assertFalse(updates.show)
+        } finally { scene.close() }
+    }
+
     @Test fun phoneSettings() {
         val theme = mutableStateOf<Boolean?>(null)
         val automatic = mutableStateOf(true)
