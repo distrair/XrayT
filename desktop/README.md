@@ -23,6 +23,10 @@ Compose Desktop uses AndroidX libraries even on Linux. Gradle can fall back to A
 
 Maven Central remains enabled. The mirror setting applies only to the standalone desktop build.
 
+## File dialogs
+
+Imports, JSON exports and executable selection use the XDG desktop portal. Install `xdg-desktop-portal` and a FileChooser backend for your desktop to use its native dialogs. The bundled `xrayt-picker` helper runs in the desktop session as your user, separately from the JVM and VPN service. If the helper or portal is unavailable, the app uses Swing. Cancelling a dialog leaves the selection unchanged.
+
 ## Native Linux packages
 
 The release workflow builds the Android APK and Linux packages together for each version tag. The **Linux desktop** workflow also runs independently for testing. Without a tag it uses version `0.0.<run number>`. Both workflows currently build Linux packages for x64 only. ARM64 builds are paused while we investigate a Skiko loading failure on the hosted runner.

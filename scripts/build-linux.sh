@@ -20,6 +20,7 @@ unzip -jo "$archive" '*/libXray.so' -d "$dir"
 ./gradlew -p desktop test installDist "$@"
 out=desktop/build/install/xrayt
 (cd service && go build -trimpath -o "../$out/xrayt-service" . &&
+    go build -trimpath -ldflags="-s -w" -o "../$out/lib/xrayt-picker" ./picker &&
     XRAYT_TEST_SERVICE="$PWD/../$out/xrayt-service" go test -count=1 ./...)
 install -m644 service/49-xrayt-resolved.rules service/app-routing.conf service/xrayt.{service,socket} desktop/xrayt.desktop desktop/README.md "$out/"
 install -m755 service/resolvectl desktop/install.sh "$out/"

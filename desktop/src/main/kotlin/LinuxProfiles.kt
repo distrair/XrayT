@@ -1,11 +1,13 @@
 package app.xrayt
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.sync.Mutex
 import java.awt.KeyboardFocusManager
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -22,9 +24,46 @@ internal fun ProfileMenuBackHandler(enabled: Boolean, dismiss: () -> Unit) {
     )
 }
 
-// Keep the Linux picker off AWT's native GTK FileDialog path. Dispatch a
-// fresh Swing event so Compose finishes the button release before showing it.
-internal suspend fun chooseFile(title: String, saveAs: String? = null): File? =
+private val pickerLock = Mutex()
+
+internal suspend fun chooseFile(title: String, saveAs: String? = null): File? {
+    if (!pickerLock.tryLock()) return null
+    try {
+        val parent = withContext(Dispatchers.Swing) {
+            val window = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow as? ComposeWindow
+            if (window != null && window.isDisplayable && window.toolkit.javaClass.name == "sun.awt.X11.XToolkit") {
+                "x11:${window.windowHandle.toString(16)}"
+            } else ""
+        }
+        val path = portalPath(parent, title, saveAs) ?: return swingFile(title, saveAs)
+        return path.takeIf { it.isNotEmpty() }?.let(::File)
+    } finally {
+        pickerLock.unlock()
+    }
+}
+
+// A missing portal returns null. A cancelled request returns an empty path.
+private suspend fun portalPath(parent: String, title: String, saveAs: String?): String? =
+    withContext(Dispatchers.IO) {
+        val jar = File(ProfileActions::class.java.protectionDomain.codeSource.location.toURI())
+        val helper = jar.parentFile.resolve("xrayt-picker")
+        if (!helper.canExecute()) return@withContext null
+        val process = ProcessBuilder(helper.absolutePath, parent, title, saveAs.orEmpty())
+            .redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        try {
+            when (runInterruptible { process.waitFor() }) {
+                0 -> process.inputStream.use { it.readBytes().decodeToString() }
+                2 -> null
+                else -> error("The desktop file chooser failed.")
+            }
+        } finally {
+            process.destroy()
+        }
+    }
+
+// Dispatch a fresh Swing event after Compose finishes the button release.
+// Never use the in-process GTK-backed AWT FileDialog.
+private suspend fun swingFile(title: String, saveAs: String?): File? =
     withContext(Dispatchers.Swing) {
         val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
         val picker = object : JFileChooser() {
