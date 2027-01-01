@@ -3,6 +3,7 @@ package app.xrayt
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
 import java.nio.file.Files
@@ -13,32 +14,60 @@ import kotlin.test.*
 class ProfilePaneTest {
     private val raw = """{"remarks":"Paris","outbounds":[{"protocol":"vless"}]}"""
 
-    @Test fun portraitScrollHidesAndRestoresHeader() {
+    @Test fun headerConsumesOnlyItsActualMovement() {
+        val header = ProfileHeaderScroll().apply { height = 110 }
+        fun drag(y: Float, consumed: Float, expectedOffset: Float) {
+            assertEquals(Offset(0f, consumed), header.onPreScroll(Offset(12f, y), NestedScrollSource.UserInput))
+            assertEquals(expectedOffset, header.offset)
+        }
+        drag(-24.5f, -24.5f, -24.5f)
+        drag(7f, 7f, -17.5f)
+        drag(-100f, -92.5f, -110f)
+        drag(-30f, 0f, -110f)
+        drag(150f, 110f, 0f)
+    }
+
+    @Test fun landscapeScrollHidesAndRestoresHeader() = checkScrolling(720, 360, true)
+    @Test fun portraitScrollKeepsHeader() = checkScrolling(360, 720, false)
+    @Test fun desktopScrollKeepsHeader() = checkScrolling(740, 490, false)
+
+    private fun checkScrolling(width: Int, height: Int, collapse: Boolean) {
         val group = Subscription(name = "Europe", configs = List(30) { raw })
-        val scene = ImageComposeScene(360, 720) {
+        val scene = ImageComposeScene(width, height) {
             ProfilesPane(listOf(group), { _, _ -> }, group.id to 0, { _, _ -> },
-                collapseHeader = true, vpnRunning = false) {}
+                collapseHeader = collapse, vpnRunning = false) {}
         }
         var time = 0L
-        fun checkHeader(visible: Boolean) {
+        fun scroll(delta: Float) {
+            scene.sendPointerEvent(PointerEventType.Scroll, Offset(150f, 260f), scrollDelta = Offset(0f, delta))
+        }
+        fun checkHeader(visible: Boolean): Float {
             repeat(40) {
                 time += 20_000_000L
                 scene.render(time).close()
             }
             val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
-            nodes.named("Ping all")
             for (label in listOf("Your profiles", "Europe")) {
                 assertEquals(visible, nodes.any { node ->
-                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+                    !node.boundsInRoot.isEmpty && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
                 }, label)
             }
+            return nodes.named("Ping all").boundsInRoot.top
         }
         try {
-            checkHeader(true)
-            for (delta in listOf(4f, -4f)) {
-                scene.sendPointerEvent(PointerEventType.Scroll, Offset(150f, 450f), scrollDelta = Offset(0f, delta))
-                checkHeader(delta < 0f)
+            val expanded = checkHeader(true)
+            scroll(0.5f)
+            val partial = checkHeader(true)
+            scroll(10f)
+            val scrolled = checkHeader(!collapse)
+            if (collapse) {
+                assertTrue(scrolled < partial && partial < expanded, "Expected partial header movement")
+            } else {
+                assertEquals(expanded, partial)
+                assertEquals(expanded, scrolled)
             }
+            scroll(-12f)
+            assertEquals(expanded, checkHeader(true))
         } finally { scene.close() }
     }
 

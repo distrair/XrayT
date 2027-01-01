@@ -1,8 +1,5 @@
 package app.xrayt
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -32,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -42,6 +40,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -114,6 +114,19 @@ private fun QrCodeBox(text: String, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+internal class ProfileHeaderScroll : NestedScrollConnection {
+    var height = 0
+    var offset by mutableFloatStateOf(0f)
+        private set
+
+    // Move the header first. The list gets only the distance left after reaching an edge.
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        val before = offset.coerceAtLeast(-height.toFloat())
+        offset = (before + available.y).coerceIn(-height.toFloat(), 0f)
+        return Offset(0f, offset - before)
     }
 }
 
@@ -348,41 +361,31 @@ internal fun ProfilesPane(
                         }
                     }
                 }
-                var headerVisible by remember(collapseHeader, subs[selectedTab]) { mutableStateOf(true) }
-                val scrollModifier = if (collapseHeader) {
-                    Modifier.nestedScroll(object : NestedScrollConnection {
-                        override fun onPostScroll(
-                            consumed: Offset,
-                            available: Offset,
-                            source: NestedScrollSource
-                        ): Offset {
-                            if (consumed.y < 0f) headerVisible = false
-                            if (consumed.y > 0f || available.y > 0f) headerVisible = true
-                            return Offset.Zero
-                        }
-                    })
-                } else Modifier
-                AnimatedVisibility(
-                    visible = headerVisible,
-                    enter = expandVertically(expandFrom = Alignment.Top),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top)
-                ) {
-                    Column {
-                        title()
-                        if (subs.size <= 3) {
-                            PrimaryTabRow(
-                                selectedTabIndex = selectedTab,
-                                indicator = tabIndicator,
-                                tabs = tabsContent
-                            )
-                        } else {
-                            PrimaryScrollableTabRow(
-                                selectedTabIndex = selectedTab,
-                                edgePadding = 16.dp,
-                                indicator = tabIndicator,
-                                tabs = tabsContent
-                            )
-                        }
+                val header = if (collapseHeader) remember(subs[selectedTab]) { ProfileHeaderScroll() } else null
+                val scrollModifier = if (header != null) Modifier.nestedScroll(header) else Modifier
+                val headerModifier = if (header == null) Modifier else Modifier.clipToBounds().layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    header.height = placeable.height
+                    val y = header.offset.roundToInt().coerceAtLeast(-placeable.height)
+                    layout(placeable.width, placeable.height + y) {
+                        if (y > -placeable.height) placeable.placeRelative(0, y)
+                    }
+                }
+                Column(headerModifier) {
+                    title()
+                    if (subs.size <= 3) {
+                        PrimaryTabRow(
+                            selectedTabIndex = selectedTab,
+                            indicator = tabIndicator,
+                            tabs = tabsContent
+                        )
+                    } else {
+                        PrimaryScrollableTabRow(
+                            selectedTabIndex = selectedTab,
+                            edgePadding = 16.dp,
+                            indicator = tabIndicator,
+                            tabs = tabsContent
+                        )
                     }
                 }
 

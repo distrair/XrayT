@@ -56,7 +56,7 @@ internal fun Root(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val portrait = maxHeight > maxWidth
+        val landscape = maxWidth > maxHeight
         if (maxWidth >= 720.dp) {
             val showApps = tab == 2
             val showProfiles = { tab = 1 }
@@ -67,7 +67,7 @@ internal fun Root(
                 }
                 VerticalDivider(Modifier.padding(vertical = 16.dp))
                 Box(Modifier.weight(1f)) {
-                    if (showApps) AppsTab(store, showProfiles) else profiles(portrait)
+                    if (showApps) AppsTab(store, showProfiles) else profiles(landscape)
                 }
             }
         } else {
@@ -91,7 +91,7 @@ internal fun Root(
                 Box(Modifier.fillMaxSize().statusBarsPadding()) {
                     when (tab) {
                         0 -> connection(null)
-                        1 -> profiles(portrait)
+                        1 -> profiles(landscape)
                         else -> AppsTab(store)
                     }
                 }
