@@ -48,6 +48,20 @@ class UpdateTransferTest {
         responseBody.write(data, range.first, minOf(length, limit))
     }
 
+    @Test fun githubRateLimitIsDistinctFromAccessDenied() {
+        val requests = AtomicInteger()
+        server({ exchange ->
+            if (requests.incrementAndGet() == 1) exchange.responseHeaders.set("X-RateLimit-Remaining", "0")
+            exchange.sendResponseHeaders(403, -1)
+        }) { url, _ ->
+            for (message in listOf("request limit", "denied access")) {
+                val failure = assertFailsWith<UpdateHttpError> { retryNetwork { httpGet(url) {} } }
+                assertContains(updateError(failure), message)
+            }
+            assertEquals(2, requests.get())
+        }
+    }
+
     @Test fun downloadsFourRangesConcurrently() {
         val started = CountDownLatch(4)
         val concurrent = AtomicInteger()

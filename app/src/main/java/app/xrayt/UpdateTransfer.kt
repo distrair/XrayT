@@ -16,7 +16,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 
-private class RetryableHttp(code: Int, val retrySeconds: Long?) : IOException("GitHub returned HTTP $code.")
+internal class UpdateHttpError(
+    val code: Int,
+    val retrySeconds: Long? = null,
+    val rateLimited: Boolean = code == 429
+) : IOException("GitHub returned HTTP $code.") {
+    val retryable = code == 408 || code == 429 || code in 500..599
+}
 
 internal suspend fun <T> retryNetwork(onRetry: () -> Unit = {}, block: suspend () -> T): T {
     var retries = 0
@@ -25,7 +31,9 @@ internal suspend fun <T> retryNetwork(onRetry: () -> Unit = {}, block: suspend (
         try {
             return block()
         } catch (e: IOException) {
-            val wait = (e as? RetryableHttp)?.retrySeconds ?: (1L shl retries)
+            if (e is UpdateHttpError && !e.retryable) throw e
+            if (e is javax.net.ssl.SSLHandshakeException || e is javax.net.ssl.SSLPeerUnverifiedException) throw e
+            val wait = (e as? UpdateHttpError)?.retrySeconds ?: (1L shl retries)
             if (retries == 3 || wait > 60) throw e
             retries++
             onRetry()
@@ -43,11 +51,14 @@ internal fun <T> httpGet(url: String, range: LongRange? = null, read: (HttpURLCo
         connection.setRequestProperty("Accept-Encoding", "identity")
         if (range != null) connection.setRequestProperty("Range", "bytes=${range.first}-${range.last}")
         val code = connection.responseCode
-        if (code == 408 || code == 429 || code in 500..599) {
-            throw RetryableHttp(code, connection.getHeaderField("Retry-After")?.toLongOrNull())
-        }
         if (range != null && code == 416) throw NoRanges()
-        check(code == 200 || (range != null && code == 206)) { "GitHub returned HTTP $code." }
+        if (code != 200 && !(range != null && code == 206)) {
+            throw UpdateHttpError(
+                code,
+                connection.getHeaderField("Retry-After")?.toLongOrNull(),
+                rateLimited = code == 429 || (code == 403 && connection.getHeaderField("X-RateLimit-Remaining") == "0")
+            )
+        }
         return read(connection)
     } finally { connection.disconnect() }
 }

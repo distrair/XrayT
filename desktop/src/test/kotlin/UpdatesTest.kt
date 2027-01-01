@@ -17,6 +17,21 @@ class UpdatesTest {
     }""")
     private fun apk(current: String) = availableUpdates(release, current) { listOf("XrayT-$it.apk") }
 
+    @Test fun actionableFailuresHideNetworkAndParserDetails() {
+        val offline = updateError(java.net.UnknownHostException("api.github.com"))
+        assertContains(offline, "Check your internet connection")
+        assertFalse(offline.contains("api.github.com"))
+        assertContains(updateError(java.net.ConnectException()), "connection")
+        assertContains(updateError(java.net.SocketTimeoutException()), "too long")
+        assertContains(updateError(javax.net.ssl.SSLHandshakeException("internal")), "secure connection")
+        assertContains(updateError(org.json.JSONException("raw response")), "release information")
+        assertContains(updateError(UpdateHttpError(429)), "request limit")
+        assertContains(updateError(UpdateHttpError(503)), "temporarily unavailable")
+        assertContains(updateError(UpdateHttpError(404)), "release or file")
+        assertEquals("Update failed. Try again.", updateError(java.io.IOException("api.github.com")))
+        assertEquals("Download verification failed.", updateError(IllegalStateException("Download verification failed.")))
+    }
+
     @Test fun onlyNewStableCompatibleVersions() {
         assertEquals("XrayT-v4.10.0.apk", apk("v4.9.9").single().name)
         assertTrue(apk("v4.10.0").isEmpty())

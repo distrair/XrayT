@@ -19,7 +19,11 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.MessageDigest
+import javax.net.ssl.SSLException
 
 private const val REPO = "distrair/XrayT"
 private val tagPattern = Regex("""v([0-9]+)\.([0-9]+)\.([0-9]+)""")
@@ -51,14 +55,14 @@ internal fun availableUpdates(json: JSONObject, installed: String, names: (Strin
     }.also { check(it.isNotEmpty()) { "No compatible download for $tag." } }
 }
 
-private suspend fun <T> request(url: String, read: (InputStream) -> T): T =
-    retryNetwork { httpGet(url) { it.inputStream.use(read) } }
+private suspend fun <T> request(url: String, onRetry: () -> Unit = {}, read: (InputStream) -> T): T =
+    retryNetwork(onRetry) { httpGet(url) { it.inputStream.use(read) } }
 
 private fun releaseUrl(asset: UpdateAsset) =
     "https://github.com/$REPO/releases/download/${asset.tag}/${asset.name}"
 
 internal suspend fun <T> releaseDownload(asset: UpdateAsset, suffix: String, read: (InputStream) -> T): T =
-    request(releaseUrl(asset) + suffix, read)
+    request(releaseUrl(asset) + suffix, read = read)
 
 internal fun copyUpdate(input: InputStream, output: OutputStream?, asset: UpdateAsset, progress: (Int) -> Unit) {
     val hash = MessageDigest.getInstance("SHA-256")
@@ -76,6 +80,27 @@ internal fun copyUpdate(input: InputStream, output: OutputStream?, asset: Update
     check(total == asset.size && hash.digest().joinToString("") { "%02x".format(it) } == asset.digest) {
         "Download verification failed."
     }
+}
+
+internal fun updateError(error: Exception): String = when (error) {
+    is UnknownHostException, is SocketException ->
+        "Couldn’t reach GitHub. Check your internet connection and try again."
+    is SocketTimeoutException -> "GitHub took too long to respond. Try again."
+    is SSLException -> "Couldn’t establish a secure connection to GitHub. Check your device clock and network."
+    is UpdateHttpError -> when {
+        error.rateLimited -> "GitHub’s request limit was reached. Try again later."
+        error.code == 403 -> "GitHub denied access to the update. Try again later."
+        error.code == 404 -> "GitHub couldn’t find the requested release or file. Check for updates again later."
+        error.code == 408 -> "GitHub timed out. Try again."
+        error.code in 500..599 -> "GitHub is temporarily unavailable. Try again later."
+        else -> "GitHub returned HTTP ${error.code}. Try again later."
+    }
+    is org.json.JSONException, is IllegalArgumentException -> "Couldn’t read the release information from GitHub. Try again later."
+    is java.io.EOFException -> "Download interrupted. Try again to resume."
+    is java.nio.file.FileSystemException -> "Couldn’t save the update. Check available storage and file permissions."
+    is java.security.GeneralSecurityException -> "Couldn’t verify the update signature. Check for updates again later."
+    is IllegalStateException -> error.message?.takeIf { it.isNotBlank() } ?: "Update failed. Try again."
+    else -> "Update failed. Try again."
 }
 
 internal class Updates(
@@ -96,7 +121,7 @@ internal class Updates(
         status = message
         try { block() }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { status = e.message ?: "Update failed. Try again." }
+        catch (e: Exception) { status = updateError(e) }
         finally { fraction = null; busy = false }
     }
 
@@ -105,7 +130,9 @@ internal class Updates(
         choices = emptyList()
         ready = null
         choices = withContext(Dispatchers.IO) {
-            request("https://api.github.com/repos/$REPO/releases/latest") { stream ->
+            request("https://api.github.com/repos/$REPO/releases/latest", onRetry = {
+                status = "Retrying the update check…"
+            }) { stream ->
                 val out = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
