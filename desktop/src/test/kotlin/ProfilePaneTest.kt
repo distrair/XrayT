@@ -171,7 +171,10 @@ class ProfilePaneTest {
     }
 
     @Test fun profileSelectionAndMenuAreIndependent() {
-        val group = Subscription(name = "Europe", configs = listOf(raw, raw.replace("Paris", "London")))
+        val notice = """{"remarks":"Status","outbounds":[{"protocol":"vless","settings":{"address":"127.0.0.1"}},{"protocol":"freedom"}]}"""
+        assertFalse(hasConnectionData(notice))
+        assertNull(Fetcher.convertXrayJsonToShareLink(notice))
+        val group = Subscription(name = "Europe", configs = listOf(raw, notice, raw.replace("Paris", "London")))
         val selection = mutableStateOf<Pair<String?, Int>>(group.id to 0)
         val scene = ImageComposeScene(360, 640) {
             ProfilesPane(listOf(group), { _, _ -> }, selection.value,
@@ -186,7 +189,14 @@ class ProfilePaneTest {
             return scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
         }
         try {
-            val london = nodes().named("London")
+            val initial = nodes()
+            initial.named("2 profiles")
+            val status = initial.named("Status")
+            assertFalse(status.config.contains(SemanticsActions.OnClick))
+            assertFalse(status.config.contains(SemanticsProperties.Selected))
+            val london = initial.named("London")
+            assertTrue(initial.named("Paris").boundsInRoot.bottom <= status.boundsInRoot.top)
+            assertTrue(status.boundsInRoot.bottom <= london.boundsInRoot.top)
             assertEquals(Role.Button, london.config[SemanticsProperties.Role])
             assertFalse(london.config[SemanticsProperties.Selected])
             london.click()
@@ -201,7 +211,7 @@ class ProfilePaneTest {
             assertTrue(menu.boundsInRoot.width >= 48f && menu.boundsInRoot.height >= 48f)
             menu.click()
             nodes().named("Details")
-            assertEquals(1, selection.value.second)
+            assertEquals(2, selection.value.second)
         } finally { scene.close() }
     }
 

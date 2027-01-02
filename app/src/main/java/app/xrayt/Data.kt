@@ -123,7 +123,30 @@ fun moveSubscription(subs: List<Subscription>, fromIndex: Int, toIndex: Int): Li
 fun configName(raw: String): String =
     try { JSONObject(raw).optString("remarks").ifBlank { "Config" } } catch (e: Exception) { "Config" }
 
-fun hasConnectionData(raw: String): Boolean = proxyOutbounds(raw).isNotEmpty()
+internal enum class ProfileKind { PROXY, NOTICE, UNSUPPORTED }
+
+internal fun profileKind(raw: String): ProfileKind {
+    val proxies = proxyOutbounds(raw)
+    if (proxies.isEmpty()) return ProfileKind.UNSUPPORTED
+    return if (proxies.all { it.targetsLocalhost() }) ProfileKind.NOTICE else ProfileKind.PROXY
+}
+
+fun hasConnectionData(raw: String): Boolean = profileKind(raw) == ProfileKind.PROXY
+
+internal fun JSONObject.targetsLocalhost(): Boolean {
+    val settings = optJSONObject("settings") ?: return false
+    val servers = settings.optJSONArray("vnext") ?: settings.optJSONArray("servers")
+        ?: return settings.isLocalAddress()
+    return servers.length() > 0 && (0 until servers.length()).all {
+        servers.optJSONObject(it)?.isLocalAddress() == true
+    }
+}
+
+private fun JSONObject.isLocalAddress(): Boolean =
+    when (optString("address").trim().lowercase()) {
+        "localhost", "localhost.", "127.0.0.1", "::1", "[::1]" -> true
+        else -> false
+    }
 
 private val nonProxyProtocols = setOf("freedom", "blackhole", "dns")
 

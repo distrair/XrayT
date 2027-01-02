@@ -6,6 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DataTest {
+    @Test
+    fun onlyLocalProxyDestinationsBecomeNotices() {
+        val local = """{"protocol":"vless","settings":{"vnext":[{"address":"LOCALHOST"}]}}"""
+        val remote = """{"protocol":"trojan","settings":{"servers":[{"address":"localhost.example"}]}}"""
+        assertEquals(ProfileKind.NOTICE, profileKind("""{"outbounds":[$local,{"protocol":"blackhole"}]}"""))
+        assertFalse(hasConnectionData("""{"outbound":{"protocol":"socks","settings":{"address":"::1"}}}"""))
+        assertTrue(hasConnectionData("""{"outbounds":[$local,$remote]}"""))
+        assertTrue(hasConnectionData("""{"inbounds":[{"listen":"127.0.0.1"}],"outbounds":[$remote]}"""))
+    }
+
 
     @Test
     fun headerFollowsTheTunnelUntilDisconnect() {

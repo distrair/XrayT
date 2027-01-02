@@ -38,7 +38,7 @@ object Fetcher {
             check(body.isNotBlank()) { "The subscription returned an empty response." }
             val configs = parse(body)
             check(configs.isNotEmpty()) { "The subscription returned an empty list." }
-            check(configs.any(::hasConnectionData)) {
+            check(configs.any { profileKind(it) != ProfileKind.UNSUPPORTED }) {
                 "No Xray proxy outbounds found in the subscription. Check the URL and request headers."
             }
             return configs
@@ -135,6 +135,7 @@ object Fetcher {
         val profile = JSONObject(rawConfig)
         if ((profile.optJSONObject("routing")?.optJSONArray("balancers")?.length() ?: 0) > 0) return null
         val outbound = proxyOutbounds(profile).singleOrNull() ?: return null
+        if (outbound.targetsLocalhost()) return null
         // libXray uses the outbound tag as the share name. Only change the export copy.
         profile.optString("remarks").takeIf { it.isNotBlank() }?.let { outbound.put("tag", it) }
         val export = JSONObject().put("outbounds", JSONArray().put(outbound))

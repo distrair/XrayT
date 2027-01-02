@@ -182,12 +182,12 @@ internal fun ProfilesPane(
                     }
                     val parsed = if (fromPaste && allowBulkPaste) Fetcher.parsePastedUris(body) else Fetcher.parse(body)
                     if (singleUri) check(parsed.size == 1) { "URI must contain exactly one supported profile" }
-                    check(parsed.any(::hasConnectionData)) { "No supported profiles found" }
+                    check(parsed.any { profileKind(it) != ProfileKind.UNSUPPORTED }) { "No supported profiles found" }
                     parsed
                 }
                 saveAndReconcile(addLocalProfiles(latestSubs, configs))
                 if (fromPaste) importUriDialog = false
-                notify(if (singleUri) "URI imported" else "Imported ${configs.size} profile(s)")
+                notify(if (singleUri) "URI imported" else "Imported ${configs.size} item(s)")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -402,10 +402,11 @@ internal fun ProfilesPane(
                     var menuExpanded by remember { mutableStateOf(false) }
                     val visibleConfigs = remember(s.configs) {
                         s.configs.mapIndexedNotNull { index, config ->
-                            if (hasConnectionData(config)) index to config else null
+                            profileKind(config).takeUnless { it == ProfileKind.UNSUPPORTED }?.let { index to it }
                         }
                     }
-                    val profileCount = visibleConfigs.size
+                    val profiles = remember(visibleConfigs) { visibleConfigs.filter { it.second == ProfileKind.PROXY } }
+                    val profileCount = profiles.size
                     val countLabel = if (profileCount == 1) "1 profile" else "$profileCount profiles"
                     val updatedLabel = if (s.url.isNotBlank()) formatUpdatedAgo(s.updatedAt) else ""
                     val summaryText = if (updatedLabel.isNotEmpty()) "$countLabel · $updatedLabel" else countLabel
@@ -436,8 +437,8 @@ internal fun ProfilesPane(
                                         try {
                                             val results = List(s.configs.size) { mutableStateOf<ProfilePing?>(null) }
                                             pingResults = pingResults + (s.id to results)
-                                            XrayPinger.ping(s.configs) { index, result ->
-                                                results[index].value = result
+                                            XrayPinger.ping(profiles.map { s.configs[it.first] }) { index, result ->
+                                                results[profiles[index].first].value = result
                                             }
                                         } catch (e: CancellationException) {
                                             throw e
@@ -563,7 +564,17 @@ internal fun ProfilesPane(
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
                                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                             ) {
-                                itemsIndexed(visibleConfigs, key = { _, item -> item.first }) { visibleIdx, (i, c) ->
+                                itemsIndexed(visibleConfigs, key = { _, item -> item.first }) { visibleIdx, (i, kind) ->
+                                    val c = s.configs[i]
+                                    if (kind == ProfileKind.NOTICE) {
+                                        Text(
+                                            profileTitle(c),
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        return@itemsIndexed
+                                    }
                                     val isActive = activeSub == s.id && activeIdx == i
                                     val protocolLabel = profileProtocolLabel(c)
                                     SegmentedListItem(
