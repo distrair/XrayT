@@ -577,6 +577,10 @@ internal fun ProfilesPane(
                                     }
                                     val isActive = activeSub == s.id && activeIdx == i
                                     val protocolLabel = profileProtocolLabel(c)
+                                    // Only adjacent profiles share corners. Notices start a new group.
+                                    val hasPrevious = visibleConfigs.getOrNull(visibleIdx - 1)?.second == ProfileKind.PROXY
+                                    val hasNext = visibleConfigs.getOrNull(visibleIdx + 1)?.second == ProfileKind.PROXY
+                                    val shapeIndex = if (hasPrevious) 1 else 0
                                     SegmentedListItem(
                                         onClick = { select(s.id, i) },
                                         modifier = Modifier.semantics {
@@ -588,8 +592,8 @@ internal fun ProfilesPane(
                                                 else MaterialTheme.colorScheme.surfaceContainer
                                         ),
                                         shapes = ListItemDefaults.segmentedShapes(
-                                            index = visibleIdx,
-                                            count = visibleConfigs.size
+                                            index = shapeIndex,
+                                            count = shapeIndex + if (hasNext) 2 else 1
                                         ),
                                         leadingContent = {
                                             Box(Modifier.size(24.dp)) {
