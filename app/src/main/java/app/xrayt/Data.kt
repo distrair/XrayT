@@ -166,16 +166,19 @@ private fun formatSecurityName(security: String): String = when (security.lowerc
     else -> security.uppercase()
 }
 
-private fun proxyOutbounds(raw: String): List<JSONObject> = runCatching {
-    val json = JSONObject(raw)
+internal fun proxyOutbounds(json: JSONObject): List<JSONObject> {
     val outbounds = json.optJSONArray("outbounds")
-    if (outbounds != null && outbounds.length() > 0) {
+    return if (outbounds != null && outbounds.length() > 0) {
         (0 until outbounds.length()).mapNotNull { i ->
             outbounds.optJSONObject(i)?.takeIf { it.isProxyOutbound() }
         }
     } else {
         listOfNotNull(json.optJSONObject("outbound")?.takeIf { it.isProxyOutbound() })
     }
+}
+
+private fun proxyOutbounds(raw: String) = runCatching {
+    proxyOutbounds(JSONObject(raw))
 }.getOrDefault(emptyList())
 
 fun profileProtocolLabel(raw: String): String? {

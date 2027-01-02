@@ -132,16 +132,22 @@ object Fetcher {
 
     /** Converts a single Xray JSON config to a share link via libXray, or returns null if unsupported. */
     fun convertXrayJsonToShareLink(rawConfig: String): String? = runCatching {
+        val profile = JSONObject(rawConfig)
+        if ((profile.optJSONObject("routing")?.optJSONArray("balancers")?.length() ?: 0) > 0) return null
+        val outbound = proxyOutbounds(profile).singleOrNull() ?: return null
+        // libXray uses the outbound tag as the share name. Only change the export copy.
+        profile.optString("remarks").takeIf { it.isNotBlank() }?.let { outbound.put("tag", it) }
+        val export = JSONObject().put("outbounds", JSONArray().put(outbound))
         val request = JSONObject().apply {
             put("apiVersion", LibXray.LibXrayAPIVersion)
             put("method", "convertXrayJsonToShareLinks")
-            put("payload", JSONObject().put("xrayJson", rawConfig))
+            put("payload", JSONObject().put("xrayJson", export.toString()))
         }
         val response = JSONObject(LibXray.invoke(request.toString()))
         if (!response.optBoolean("success")) return@runCatching null
         response.optJSONObject("data")
             ?.optString("links")
             ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+            ?.takeIf { shareLinkPattern.matches(it) }
     }.getOrNull()
 }
